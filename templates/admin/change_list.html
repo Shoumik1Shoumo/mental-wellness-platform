@@ -29,13 +29,7 @@
 {% block content_title %}{% endblock %}
 
 {% if not is_popup %}
-{% block breadcrumbs %}
-<div class="breadcrumbs">
-    <a href="{% url 'admin:index' %}">Models</a>
-    <a href="{% url 'admin:app_list' app_label=cl.opts.app_label %}">{{ cl.opts.app_config.verbose_name }}</a>
-    <span class="breadcrumb-current">{{ cl.opts.verbose_name_plural|capfirst }}</span>
-</div>
-{% endblock %}
+{% block breadcrumbs %}{% endblock %}
 {% endif %}
 
 {% block content %}
@@ -43,12 +37,30 @@
     <div>
         <span class="admin-kicker">{{ cl.opts.app_config.verbose_name }}</span>
         <h1>{{ cl.opts.verbose_name_plural|capfirst }}</h1>
-        <p>Review, search, filter, and maintain platform records with staff actions and permissions preserved.</p>
+        <p>{% if cl.opts.model_name == 'doctor' %}Review doctor profiles, availability, specializations, and primary focus coverage in one operational view.{% else %}Review, search, filter, and maintain platform records with staff actions and permissions preserved.{% endif %}</p>
     </div>
     {% block object-tools %}
         <ul class="object-tools">
             {% block object-tools-items %}
-                {% change_list_object_tools %}
+                {% if cl.opts.model_name == 'user' %}
+                    <li>
+                        <a href="add/?role=admin" class="addlink">
+                            Add Admin
+                        </a>
+                    </li>
+                    <li>
+                        <a href="add/?role=doctor" class="addlink">
+                            Add Doctor
+                        </a>
+                    </li>
+                    <li>
+                        <a href="add/?role=patient" class="addlink">
+                            Add Patient
+                        </a>
+                    </li>
+                {% else %}
+                    {% change_list_object_tools %}
+                {% endif %}
             {% endblock %}
         </ul>
     {% endblock %}

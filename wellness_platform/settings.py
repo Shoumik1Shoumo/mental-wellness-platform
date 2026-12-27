@@ -231,11 +231,8 @@ if importlib.util.find_spec('whitenoise') and not DEBUG and 'test' not in sys.ar
 
 # Email configuration. Runtime mail can also be managed from the admin panel;
 # these environment values remain the fallback when no active DB config exists.
-if DEBUG:
-    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-else:
-    EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
-EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
@@ -246,7 +243,6 @@ DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'no
 # TESTING MODE: Real payment gateway charging is disabled for local/development booking.
 # TODO: Enable real payment gateway verification in production by setting PAYMENT_TEST_MODE=False.
 PAYMENT_TEST_MODE = _env_bool('PAYMENT_TEST_MODE', True)
-PAYMENT_TEST_OTP = os.environ.get('PAYMENT_TEST_OTP', '123456')
 SUPPORT_EMAIL = os.environ.get('SUPPORT_EMAIL', DEFAULT_FROM_EMAIL)
 ADMIN_NOTIFICATION_EMAIL = os.environ.get('ADMIN_NOTIFICATION_EMAIL', SUPPORT_EMAIL)
 
@@ -270,11 +266,13 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 CHATBOT_AI_ENABLED = _env_bool('CHATBOT_AI_ENABLED', False)
 CHATBOT_AI_PROVIDER = os.environ.get('CHATBOT_AI_PROVIDER', 'gemini').strip().lower()
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
-GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash').strip() or 'gemini-3.5-flash'
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.8-flash').strip() or 'gemini-3.8-flash'
 OPENAI_COMPAT_API_KEY = os.environ.get('OPENAI_COMPAT_API_KEY', '')
 OPENAI_COMPAT_BASE_URL = os.environ.get('OPENAI_COMPAT_BASE_URL', '')
-OPENAI_COMPAT_MODEL = os.environ.get('OPENAI_COMPAT_MODEL', 'gemini-3.5-flash').strip() or 'gemini-3.5-flash'
-CHAT_TIMEOUT = int(os.environ.get('CHATBOT_TIMEOUT', '6'))
+OPENAI_COMPAT_MODEL = os.environ.get('OPENAI_COMPAT_MODEL', 'gemini-3.8-flash').strip() or 'gemini-3.8-flash'
+CHATBOT_TIMEOUT = int(os.environ.get('CHATBOT_TIMEOUT', '10'))
+CHAT_TIMEOUT = CHATBOT_TIMEOUT
+BLOG_SUMMARY_TIMEOUT = int(os.environ.get('BLOG_SUMMARY_TIMEOUT', '45'))
 CHATBOT_MAX_MESSAGE_LENGTH = int(os.environ.get('CHATBOT_MAX_MESSAGE_LENGTH', '1000'))
 CHATBOT_AUTO_SYNC_KNOWLEDGE = _env_bool('CHATBOT_AUTO_SYNC_KNOWLEDGE', False)
 

@@ -256,6 +256,31 @@ form {
     transform: translateY(-2px);
 }
 
+.btn-cancel {
+    background: white;
+    color: var(--text-secondary);
+    border: 2px solid var(--border-color);
+}
+
+.btn-cancel:hover {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-color: var(--text-secondary);
+    transform: translateY(-2px);
+}
+
+.btn-draft {
+    background: #f0f7ff;
+    color: var(--primary-color);
+    border: 2px solid rgba(8, 161, 247, 0.3);
+}
+
+.btn-draft:hover {
+    background: #e1f0ff;
+    border-color: var(--primary-color);
+    transform: translateY(-2px);
+}
+
 /* Character Counter */
 .char-counter {
     position: absolute;

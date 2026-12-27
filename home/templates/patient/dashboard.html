@@ -13,6 +13,25 @@
 <script src="{% static 'js/navigation.js' %}" defer></script>
 <script src="{% static 'js/section-highlight.js' %}" defer></script>
     <link rel="stylesheet" href="{% static 'css/responsive-compact.css' %}">
+    <style>
+      .button-loader {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid white;
+          border-radius: 50%;
+          border-top-color: transparent;
+          animation: button-loader-spin 0.8s linear infinite;
+          margin-right: 8px;
+          vertical-align: middle;
+      }
+      .btn, .btn-base, .btn-primary, .action-btn, button {
+          text-decoration: none !important;
+      }
+      @keyframes button-loader-spin {
+          to { transform: rotate(360deg); }
+      }
+    </style>
 </head>
 <body>
     <!-- Emergency Top Bar -->
@@ -24,7 +43,11 @@
     <!-- Navigation -->
     <nav class="navbar">
         <div class="container">
-            <a href="{% if user.is_authenticated %}{% if user.role == 'patient' %}{% url 'patient_dashboard' %}{% elif user.role == 'doctor' %}{% url 'doctor_dashboard' %}{% else %}{% url 'home' %}{% endif %}{% else %}{% url 'home' %}{% endif %}" class="navbar-brand" aria-label="MindLift Home"><span class="mindlift-logo">MindLift</span></a>
+            <a href="{% if user.is_authenticated %}{% if user.role == 'patient' %}{% url 'patient_dashboard' %}{% elif user.role == 'doctor' %}{% url 'doctor_dashboard' %}{% else %}{% url 'home' %}{% endif %}{% else %}{% url 'home' %}{% endif %}" class="navbar-brand" aria-label="MindLift Home" style="display: flex; align-items: center;">
+                <div style="display: flex; flex-direction: column; line-height: 1;">
+                    <span class="mindlift-logo">MindLift</span>
+                </div>
+            </a>
             <button class="navbar-toggle" aria-label="Toggle navigation menu">
                 <span class="hamburger"></span>
             </button>
@@ -44,8 +67,10 @@
     <section class="dashboard-container">
         <div class="container">
             <div class="welcome-section">
-                <h1>Welcome back, {{ user.username }}!</h1>
-                <p>How are you feeling today?</p>
+                <h1>Good to see you, {{ user.get_full_name|default:user.username }}</h1>
+                <p class="dashboard-subtitle" style="font-size: 1.2rem; font-weight: 500; margin-top: 10px;">Your Wellness Journey</p>
+                <p>Continue your path toward better mental wellbeing.</p>
+                <p>Explore assessments, connect with professionals, and manage your consultations in one place.</p>
                 
                 <!-- Notification Badge -->
                 {% if unread_notifications %}
@@ -60,7 +85,7 @@
             <!-- Daily Tasks Section - NEW -->
             <section class="daily-tasks-section">
                 <div class="section-header">
-                    <h2><i class="fas fa-tasks"></i> Today's Health Tasks</h2>
+                    <h2><i class="fas fa-tasks"></i> Today’s Wellness Tasks</h2>
                     <div class="task-progress">
                         <span class="progress-text">{{ completed_tasks }}/{{ total_tasks }} Completed</span>
                         {% if total_tasks > 0 %}
@@ -88,7 +113,7 @@
                                 {% if task_item.completion.is_completed %}
                                     <span class="completed-badge">
                                         <i class="fas fa-check-circle"></i> 
-                                        Completed at {{ task_item.completion.completed_at|time:"g:i A" }}
+                                        Completed
                                     </span>
                                 {% else %}
                                     <button onclick="completeTask({{ task_item.task.id }}, event)" class="btn-complete">
@@ -186,13 +211,13 @@
                                     <div class="assessment-item">
                                         <div class="assessment-header">
                                             <div class="assessment-title">
-                                                Stress Level: 
+                                                Mental Health Severity: 
                                                 <span class="badge badge-{{ assessment.stress_level }}">
                                                     {{ assessment.stress_level|title }}
                                                 </span>
                                             </div>
                                             <div class="assessment-score">
-                                                {{ assessment.total_score }}
+                                                {{ assessment.result_summary.severity_score|default:0 }}
                                             </div>
                                         </div>
                                         <div class="assessment-date">
@@ -232,7 +257,7 @@
                                                     {{ appointment.appointment_date|date:"M d, Y H:i" }}
                                                 </div>
                                                 <div class="appointment-status">
-                                                    <span class="badge badge-info">{{ appointment.status|title }}</span>
+                                                    <span class="badge badge-info">{{ appointment.presentation_status|default:"Upcoming" }}</span>
                                                     {% if appointment.has_consultation_room %}
                                                         {% if appointment.can_join_consultation %}
                                                             <a href="{% url 'consultation_room' appointment.id %}" class="join-session-btn">{{ appointment.consultation_join_label }}</a>
@@ -277,7 +302,11 @@
                                                     {{ prescription.created_at|date:"M d, Y" }}
                                                 </div>
                                                 <div class="prescription-status">
-                                                    <span class="badge badge-success">Active</span>
+                                                    {% if prescription.is_active %}
+                                                        <span class="badge badge-success">Active</span>
+                                                    {% else %}
+                                                        <span class="badge badge-inactive">Inactive</span>
+                                                    {% endif %}
                                                 </div>
                                             </div>
                                             <div class="prescription-actions">
@@ -293,7 +322,12 @@
                                             <strong>Medications:</strong>
                                             <ul>
                                                 {% for medication in prescription.medications %}
-                                                    <li><strong>{{ medication.name }}</strong> - {{ medication.dosage }}{% if medication.frequency %} ({{ medication.frequency }}){% endif %}</li>
+                                                    <li>
+                                                        <strong>{{ medication.name }}</strong> - 
+                                                        {{ medication.dosage }}
+                                                        {% if medication.frequency %} &bull; {{ medication.frequency }}{% endif %}
+                                                        {% if medication.duration %} &bull; {{ medication.duration }}{% endif %}
+                                                    </li>
                                                 {% endfor %}
                                             </ul>
                                             {% if prescription.prescription_text %}
@@ -391,7 +425,7 @@
             const originalDisabled = btn.disabled;
             
             btn.style.background = '#28a745';
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+            btn.innerHTML = '<span class="button-loader"></span> Processing...';
             btn.disabled = true;
             
             // Get CSRF token
@@ -411,11 +445,17 @@
                 },
                 body: `notes=${encodeURIComponent(notes || '')}`
             })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
+            .then(async response => {
+                let data = {};
+                try {
+                    data = await response.json();
+                } catch (e) {
+                    // Ignore JSON parse errors for non-JSON responses
                 }
-                return response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || `Request failed (${response.status})`);
+                }
+                return data;
             })
             .then(data => {
                 if (data.success) {
@@ -429,7 +469,7 @@
                             taskStatus.innerHTML = `
                                 <span class="completed-badge">
                                     <i class="fas fa-check-circle"></i> 
-                                    Completed at ${data.completed_at}
+                                    Completed
                                 </span>
                             `;
                         }
@@ -443,7 +483,7 @@
             })
             .catch(error => {
                 console.error('Fetch error:', error);
-                showNotification('Network error. Please try again.', 'error');
+                showNotification(error.message || 'Unable to complete task. Please try again.', 'error');
                 resetButton();
             });
             
@@ -488,7 +528,7 @@
             .then(data => {
                 if (data.success) {
                     displayNotifications(data.notifications);
-                    document.getElementById('notificationModal').style.display = 'block';
+                    document.getElementById('notificationModal').style.display = 'flex';
                 } else {
                     showNotification(data.error || 'Error loading notifications', 'error');
                 }
@@ -591,7 +631,7 @@
             
             const btn = event.currentTarget || event.target;
             // Show loading state
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+            btn.innerHTML = '<span class="button-loader"></span> Processing...';
             btn.disabled = true;
             
             fetch('/api/notifications/mark-all-read/', {
@@ -645,7 +685,7 @@
             .then(data => {
                 if (data.success) {
                     displayPrescriptionDetails(data.prescription);
-                    document.getElementById('prescriptionModal').style.display = 'block';
+                    document.getElementById('prescriptionModal').style.display = 'flex';
                 } else {
                     showNotification(data.error || 'Error loading prescription details', 'error');
                 }
@@ -655,36 +695,68 @@
             });
         }
 
+        function escapeHtml(value) {
+            if (value == null) return '';
+            const div = document.createElement('div');
+            div.textContent = value;
+            return div.innerHTML;
+        }
+
         function displayPrescriptionDetails(prescription) {
             const container = document.getElementById('prescriptionDetails');
             
-            let medicationsHtml = '';
-            if (prescription.medications && prescription.medications.length > 0) {
-                medicationsHtml = '<div class="medications-list"><h4>Medications:</h4><ul>';
-                prescription.medications.forEach(med => {
-                    medicationsHtml += `<li><strong>${med.name}</strong> - ${med.dosage}${med.frequency ? ` (${med.frequency})` : ''}</li>`;
-                });
-                medicationsHtml += '</ul></div>';
-            }
-            
             const html = `
                 <div class="prescription-detail-view">
-                    <div class="prescription-info">
-                        <div class="info-row">
-                            <strong>Doctor:</strong> Dr. ${prescription.doctor_name}
+                    <div class="prescription-meta">
+                        <div class="prescription-meta-row">
+                            <span class="prescription-meta-label">Doctor:</span>
+                            <span class="prescription-meta-value">Dr. ${escapeHtml(prescription.doctor_name)}</span>
                         </div>
-                        <div class="info-row">
-                            <strong>Date:</strong> ${prescription.date}
+                        <div class="prescription-meta-row">
+                            <span class="prescription-meta-label">Date:</span>
+                            <span class="prescription-meta-value">${escapeHtml(prescription.date)}</span>
                         </div>
-                        <div class="info-row">
-                            <strong>Status:</strong> <span class="badge badge-success">${prescription.status}</span>
+                        <div class="prescription-meta-row">
+                            <span class="prescription-meta-label">Status:</span>
+                            <span class="prescription-meta-value"><span class="badge ${prescription.status === 'Active' ? 'badge-success' : 'badge-inactive'}">${escapeHtml(prescription.status)}</span></span>
                         </div>
                     </div>
                     
-                    ${medicationsHtml}
+                    ${prescription.medications && prescription.medications.length > 0 ? `
+                    <div class="prescription-section prescription-medications">
+                        <h4>Medications</h4>
+                        ${prescription.medications.map(med => {
+                            const details = [
+                                med.dosage,
+                                med.frequency,
+                                med.duration
+                            ].filter(Boolean);
+                            
+                            return `
+                            <div class="prescription-medication-item">
+                                <div class="prescription-medication-name">
+                                    ${escapeHtml(med.name)}
+                                </div>
+                                <div class="prescription-medication-details">
+                                    ${escapeHtml(details.join(' • '))}
+                                </div>
+                            </div>
+                            `;
+                        }).join('')}
+                    </div>
+                    ` : ''}
                     
-                    ${prescription.notes ? `<div class="prescription-section"><h4>Notes:</h4><p>${prescription.notes}</p></div>` : ''}
-                    ${prescription.instructions ? `<div class="prescription-section"><h4>Instructions:</h4><p>${prescription.instructions}</p></div>` : ''}
+                    ${prescription.notes ? `
+                    <div class="prescription-section prescription-instructions">
+                        <h4>Notes</h4>
+                        <p>${escapeHtml(prescription.notes).replace(/\n/g, '<br>')}</p>
+                    </div>` : ''}
+                    
+                    ${prescription.instructions ? `
+                    <div class="prescription-section prescription-instructions">
+                        <h4>Instructions</h4>
+                        <p>${escapeHtml(prescription.instructions).replace(/\n/g, '<br>')}</p>
+                    </div>` : ''}
                     
                     <div class="prescription-actions-detail">
                         <a href="/patient/prescription/${prescription.id}/download/" class="btn-base btn-primary">

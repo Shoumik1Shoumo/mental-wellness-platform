@@ -1,14 +1,9 @@
-from datetime import time, timedelta
 
-from django.core.exceptions import ValidationError
+from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
 from .models import DailyTask, TaskCompletion
-
-
-COMPLETION_START_TIME = time(5, 0)
-COMPLETION_END_TIME = time(19, 0)
 
 
 def _parse_positive_int(value, fallback):
@@ -27,11 +22,6 @@ def _normalize_priority(value):
     return priority
 
 
-def is_within_completion_window(now=None):
-    now = timezone.localtime(now or timezone.now())
-    return COMPLETION_START_TIME <= now.time() <= COMPLETION_END_TIME
-
-
 def normalize_task_payload(task_data, default_start=None):
     default_start = default_start or timezone.localdate()
     title = (task_data.get('title') or task_data.get('task_name') or '').strip()
@@ -42,15 +32,19 @@ def normalize_task_payload(task_data, default_start=None):
         task_data.get('duration') or task_data.get('duration_days') or 7,
         7,
     )
+    # Clamp duration_days between 1 and 60
+    duration_days = max(1, min(60, duration_days))
+
     start_date = default_start
     end_date = start_date + timedelta(days=duration_days - 1)
 
+    # ... remaining code ...
     return {
         'title': title,
         'description': task_data.get('description', ''),
         'category': task_data.get('category', 'mental') or 'mental',
         'icon': task_data.get('icon', 'fas fa-tasks') or 'fas fa-tasks',
-        'source': task_data.get('source', 'custom') or 'custom',
+        'source': task_data.get('source', 'custom') if task_data.get('source') in ['template', 'custom'] else 'custom',
         'start_date': start_date,
         'end_date': end_date,
         'duration_days': duration_days,
@@ -65,7 +59,10 @@ def normalize_task_payload(task_data, default_start=None):
 def replace_active_daily_tasks(patient, doctor, consultation, tasks_data, prescription=None):
     """Deactivate a patient's previous active tasks and create the latest consultation tasks."""
 
-    deactivated_count = DailyTask.objects.filter(patient=patient, is_active=True).update(
+    deactivated_count = DailyTask.objects.filter(
+        patient=patient,
+        is_active=True
+    ).update(
         is_active=False,
         updated_at=timezone.now(),
     )
@@ -139,9 +136,6 @@ def mark_task_completed(patient, task, notes=''):
     if not task.is_active or task.patient_id != patient.id or not task.is_today:
         raise DailyTask.DoesNotExist
 
-    if not is_within_completion_window():
-        raise ValidationError('Daily tasks can be completed only from 5:00 AM to 7:00 PM local time.')
-
     today = timezone.localdate()
     completion = TaskCompletion.objects.filter(daily_task=task, completion_date=today).first()
     created = False
@@ -167,44 +161,3 @@ def mark_task_completed(patient, task, notes=''):
     completion.patient_notes = notes
     completion.save()
     return completion, created, True
-
-
-def incomplete_active_tasks_by_user(today=None):
-    today = today or timezone.localdate()
-    user_tasks = {}
-    active_tasks = (
-        DailyTask.objects
-        .filter(
-            is_active=True,
-            start_date__lte=today,
-            end_date__gte=today,
-        )
-        .select_related('patient')
-        .order_by('patient_id', 'title')
-    )
-
-    for task in active_tasks:
-        if task.patient_id not in user_tasks:
-            user_tasks[task.patient_id] = {'user': task.patient, 'tasks': []}
-        user_tasks[task.patient_id]['tasks'].append(task)
-
-    incomplete = {}
-    for patient_id, data in user_tasks.items():
-        task_ids = [task.id for task in data['tasks']]
-        completed_ids = set(
-            TaskCompletion.objects.filter(
-                daily_task_id__in=task_ids,
-                completion_date=today,
-                is_completed=True,
-            ).values_list('daily_task_id', flat=True)
-        )
-        missing = [task for task in data['tasks'] if task.id not in completed_ids]
-        if missing:
-            incomplete[patient_id] = {'user': data['user'], 'tasks': missing}
-
-    return incomplete
-
-
-def is_after_completion_window(now=None):
-    now = timezone.localtime(now or timezone.now())
-    return now.time() >= COMPLETION_END_TIME

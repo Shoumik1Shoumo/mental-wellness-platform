@@ -16,40 +16,40 @@
 </head>
 <body>
     <!-- Navigation -->
-    <nav class="navbar" role="navigation" aria-label="Main navigation">
-        <div class="container">
-            <a href="{% url 'doctor_dashboard' %}" class="navbar-brand" aria-label="MindLift Home"><span class="mindlift-logo">MindLift</span></a>
-            <ul class="navbar-nav">
-                <li><a href="{% url 'doctor_dashboard' %}" aria-label="Dashboard">Dashboard</a></li>
-                <li><a href="{% url 'logout' %}" aria-label="Logout">Logout</a></li>
-            </ul>
-        </div>
-    </nav>
+    {% include 'includes/doctor_navbar.html' %}
 
     <!-- Profile Completion Section -->
     <div class="profile-completion-container">
         <div class="profile-wrapper">
-            <!-- Header -->
             <div class="profile-header">
-                <h1>Complete Your Professional Profile</h1>
-                <p>Finish setting up your doctor profile to start helping patients on their mental wellness journey.</p>
+                <h1>{% if is_edit %}Edit{% else %}Complete{% endif %} Your Professional Profile</h1>
+                <p>{% if is_edit %}Update your information to keep your profile current.{% else %}Please provide accurate information. This will be visible to patients and used for verification.{% endif %}</p>
             </div>
 
-            <!-- Progress Steps -->
-            <div class="progress-steps">
-                <div class="step active">
-                    <div class="step-number">1</div>
-                    <div class="step-label">Professional Information</div>
+            {% if messages %}
+                <div style="margin-bottom: 20px;">
+                    {% for message in messages %}
+                        <div class="alert alert-{{ message.tags }}" style="padding: 15px; border-radius: 4px; background-color: {% if message.tags == 'success' %}#d4edda{% elif message.tags == 'error' %}#f8d7da{% elif message.tags == 'warning' %}#fff3cd{% else %}#cce5ff{% endif %}; color: {% if message.tags == 'success' %}#155724{% elif message.tags == 'error' %}#721c24{% elif message.tags == 'warning' %}#856404{% else %}#004085{% endif %}; border: 1px solid {% if message.tags == 'success' %}#c3e6cb{% elif message.tags == 'error' %}#f5c6cb{% elif message.tags == 'warning' %}#ffeeba{% else %}#b8daff{% endif %}; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <i class="fas {% if message.tags == 'error' %}fa-exclamation-circle{% else %}fa-check-circle{% endif %}"></i>
+                            {{ message }}
+                        </div>
+                    {% endfor %}
                 </div>
-                <div class="step">
-                    <div class="step-number">2</div>
-                    <div class="step-label">Clinic Details</div>
-                </div>
-                <div class="step">
-                    <div class="step-number">3</div>
-                    <div class="step-label">Verification</div>
-                </div>
-            </div>
+                <script>
+                    setTimeout(function() {
+                        var alerts = document.querySelectorAll('.alert');
+                        alerts.forEach(function(alert) {
+                            alert.style.transition = 'opacity 0.5s ease-out';
+                            alert.style.opacity = '0';
+                            setTimeout(function() {
+                                alert.style.display = 'none';
+                            }, 500);
+                        });
+                    }, 5000);
+                </script>
+            {% endif %}
+
+            <!-- Progress Steps removed as this is a single-page profile editor -->
 
             <!-- Form Container -->
             <div class="profile-form-container">
@@ -60,15 +60,6 @@
 
                 <form method="post" enctype="multipart/form-data" class="form-body">
                     {% csrf_token %}
-                    
-                    {% if messages %}
-                        {% for message in messages %}
-                            <div class="{% if message.tags == 'error' %}error-message{% else %}success-message{% endif %}">
-                                <i class="fas {% if message.tags == 'error' %}fa-exclamation-circle{% else %}fa-check-circle{% endif %}"></i>
-                                {{ message }}
-                            </div>
-                        {% endfor %}
-                    {% endif %}
 
                     <!-- Personal Information Section -->
                     <div class="form-section">
@@ -214,38 +205,12 @@
                         </div>
                     </div>
 
-                    <!-- Profile Picture Section -->
-                    <div class="form-section">
-                        <div class="section-title">
-                            <div class="section-icon">
-                                <i class="fas fa-camera"></i>
-                            </div>
-                            <div>
-                                <h3>Profile Picture</h3>
-                                <p>Add a professional photo to build trust with patients</p>
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <div class="file-upload">
-                                <input type="file" id="profile_picture" name="profile_picture" accept="image/*">
-                                <label for="profile_picture" class="file-upload-label">
-                                    <i class="fas fa-cloud-upload-alt"></i>
-                                    <div class="file-upload-text">
-                                        <h4>Upload Profile Picture</h4>
-                                        <p>Upload a professional headshot (JPG, PNG, max 5MB)</p>
-                                    </div>
-                                </label>
-                            </div>
-                            <p class="help-text">Recommended: Square image, at least 400x400 pixels</p>
-                        </div>
-                    </div>
-
                     <!-- Form Actions -->
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-save"></i>
-                            {% if is_edit %}Update Profile{% else %}Complete Profile{% endif %}
+                            <span class="profile-spinner" style="display: none;"></span>
+                            <i class="fas fa-save button-icon"></i>
+                            <span class="button-text">{% if is_edit %}Update Profile{% else %}Complete Profile{% endif %}</span>
                         </button>
                         <a href="{% url 'doctor_dashboard' %}" class="btn btn-outline">
                             <i class="fas fa-arrow-right"></i>
@@ -262,34 +227,6 @@
         document.addEventListener('DOMContentLoaded', function() {
             const form = document.querySelector('form');
             const submitBtn = form.querySelector('button[type="submit"]');
-            const fileInput = document.getElementById('profile_picture');
-            const fileLabel = document.querySelector('.file-upload-label');
-
-            // File upload feedback
-            fileInput.addEventListener('change', function(e) {
-                const file = e.target.files[0];
-                if (file) {
-                    const fileName = file.name;
-                    const fileSize = (file.size / 1024 / 1024).toFixed(2);
-                    
-                    if (fileSize > 5) {
-                        alert('File size must be less than 5MB');
-                        e.target.value = '';
-                        return;
-                    }
-
-                    if (!file.type.match('image.*')) {
-                        alert('Please select an image file (JPG, PNG)');
-                        e.target.value = '';
-                        return;
-                    }
-
-                    fileLabel.querySelector('.file-upload-text h4').textContent = fileName;
-                    fileLabel.querySelector('.file-upload-text p').textContent = `${fileSize} MB - Selected`;
-                    fileLabel.style.borderColor = '#28a745';
-                    fileLabel.style.background = '#f8fff8';
-                }
-            });
 
             // Form submission
             form.addEventListener('submit', function(e) {
@@ -322,8 +259,18 @@
                 }
 
                 // Show loading state
-                submitBtn.classList.add('loading');
+                submitBtn.classList.add('loading-state');
                 submitBtn.disabled = true;
+                
+                const spinner = submitBtn.querySelector('.profile-spinner');
+                const icon = submitBtn.querySelector('.button-icon');
+                const text = submitBtn.querySelector('.button-text');
+                
+                if (spinner) spinner.style.display = 'inline-block';
+                if (icon) icon.style.display = 'none';
+                if (text) {
+                    text.textContent = text.textContent.includes('Update') ? 'Updating...' : 'Completing...';
+                }
             });
 
             // Phone number formatting

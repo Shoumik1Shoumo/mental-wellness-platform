@@ -209,25 +209,28 @@
 }
 
 .availability-badge {
-    position: absolute;
-    bottom: 5px;
-    right: 5px;
-    background: rgba(255,255,255,0.9);
-    padding: 4px 8px;
-    border-radius: 12px;
-    font-size: 0.7rem;
-    font-weight: 600;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 4px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-top: 8px;
+    background: #f8f9fa;
+    border: 1px solid #e9ecef;
 }
 
 .availability-badge.available {
     color: #28a745;
+    background: #e8f5e9;
+    border-color: #c8e6c9;
 }
 
-.availability-badge.busy {
-    color: #ffc107;
+.availability-badge.unavailable {
+    color: #dc3545;
+    background: #ffebee;
+    border-color: #ffcdd2;
 }
 
 .match-score-compact {
@@ -582,4 +585,34 @@
     .rec-priority-compact {
         justify-content: center;
     }
+}
+
+/* Assessment Overview professional card */
+.assessment-overview {
+    margin-top: 24px;
+    border-radius: 24px;
+    background: linear-gradient(135deg, #ffffff, #eef9ff);
+    border: 1px solid #c9eaff;
+    padding: 32px;
+    box-shadow: 0 10px 30px rgba(0, 150, 220, .08);
+}
+.assessment-overview h3 {
+    color: #1597e5;
+    font-size: 28px;
+    margin-bottom: 24px;
+}
+.overview-item {
+    margin-bottom: 18px;
+    padding: 18px;
+    border-radius: 16px;
+    background: rgba(255,255,255,.75);
+}
+.overview-item h4 {
+    color:#18324d;
+    margin-bottom:8px;
+}
+.overview-item p {
+    color:#52677a;
+    line-height:1.7;
+    margin:0;
 }

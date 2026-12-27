@@ -124,14 +124,14 @@
     color: #856404;
 }
 
-.status-confirmed {
-    background: #d4edda;
-    color: #155724;
+.status-upcoming {
+    background: #cce5ff;
+    color: #004085;
 }
 
-.status-cancelled {
-    background: #f8d7da;
-    color: #721c24;
+.status-active {
+    background: #d4edda;
+    color: #155724;
 }
 
 .status-completed {

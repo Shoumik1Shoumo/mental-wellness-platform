@@ -14,12 +14,52 @@ from datetime import datetime, timedelta
 from django.utils import timezone
 from .models import (
     User, Doctor, DoctorSpecialization, Appointment, AssessmentQuestion, PatientAssessment, Payment,
-    BlogPost, Consultation, DailyTask, Notification, SystemEmailConfig, PaymentReceiverAccount,
-    TaskCompletion,
+    BlogPost, Consultation, PaymentReceiverAccount,
 )
 from .forms import AssessmentQuestionForm, AssessmentQuestionOptionForm
 from .assessment_core import CORE_ASSESSMENT_WARNING
 from .recommendation_engine import CORE_TRACKS, DYNAMIC_QUESTION_GROUPS
+
+def _get_admin_appointment_snapshot():
+    from home.views import _annotate_consultation_access, get_presentation_status
+    qs = Appointment.objects.filter(
+        patient__role='patient'
+    ).select_related(
+        'patient', 'doctor__user'
+    ).order_by('-appointment_date')
+    
+    appointments = list(_annotate_consultation_access(qs))
+    visible = []
+    upcoming = active = completed = unattended = 0
+    
+    for appt in appointments:
+        appt.presentation_status = get_presentation_status(appt)
+        if appt.presentation_status:
+            visible.append(appt)
+            if appt.presentation_status == 'Upcoming':
+                upcoming += 1
+            elif appt.presentation_status == 'Active':
+                active += 1
+            elif appt.presentation_status == 'Completed':
+                completed += 1
+            elif appt.presentation_status == 'Unattended':
+                unattended += 1
+                
+    return {
+        'appointments': visible,
+        'total': len(visible),
+        'upcoming': upcoming,
+        'active': active,
+        'completed': completed,
+        'unattended': unattended,
+    }
+
+def _get_admin_payment_queryset():
+    return Payment.objects.filter(
+        appointment__patient__role='patient'
+    ).exclude(
+        status='test_paid'
+    )
 
 # Custom decorator to check if user is a superuser for sensitive admin pages
 def staff_required(view_func):
@@ -36,19 +76,34 @@ def admin_dashboard(request):
     """
     # Get statistics
     total_users = User.objects.count()
-    total_appointments = Appointment.objects.count()
-    total_assessments = PatientAssessment.objects.count()
-    total_payments = Payment.objects.count()
-    pending_consultations = Appointment.objects.filter(status__in=['confirmed', 'in_progress']).count()
+    
+    # Only count assessments from users with the 'patient' role
+    patient_assessments = PatientAssessment.objects.filter(patient__role='patient')
+    total_assessments = patient_assessments.count()
+    
+    # Use canonical appointment snapshot
+    appointment_metrics = _get_admin_appointment_snapshot()
+    total_appointments = appointment_metrics['total']
+    upcoming_appointments = appointment_metrics['upcoming']
+    active_consultations = appointment_metrics['active']
+    completed_consultations = appointment_metrics['completed']
+    incomplete_consultations = appointment_metrics['unattended']
+    
+    # Canonical payments
+    patient_payments = _get_admin_payment_queryset()
+    total_payments = patient_payments.count()
+    
     today = timezone.now()
     local_today = timezone.localdate()
-    today_appointments = Appointment.objects.filter(appointment_date__date=local_today).count()
-    upcoming_appointments = Appointment.objects.filter(
-        appointment_date__gte=today,
-        status__in=['scheduled', 'confirmed', 'waiting', 'in_progress'],
+    today_appointments = Appointment.objects.filter(
+        patient__role='patient',
+        appointment_date__date=local_today
     ).count()
-    completed_consultations = Consultation.objects.filter(status='completed').count()
-    incomplete_consultations = Consultation.objects.filter(status__in=['incomplete', 'expired', 'cancelled']).count()
+    
+    pending_consultations = Appointment.objects.filter(
+        patient__role='patient',
+        status__in=['confirmed', 'in_progress']
+    ).count()
     
     # User growth analytics - last 6 months
     user_growth_labels = []
@@ -76,36 +131,33 @@ def admin_dashboard(request):
     appointment_labels = []
     appointment_data = []
     
+    # We want to use canonical appointments for the chart too.
+    # To do this efficiently, we'll just check the dates of the canonical visible appointments.
+    canonical_appts = appointment_metrics['appointments']
+    
     for i in range(6, -1, -1):
         day_date = today - timedelta(days=i)
         day_start = day_date.replace(hour=0, minute=0, second=0, microsecond=0)
         day_end = day_date.replace(hour=23, minute=59, second=59, microsecond=999999)
         
-        day_count = Appointment.objects.filter(
-            appointment_date__gte=day_start,
-            appointment_date__lte=day_end
-        ).count()
+        day_count = sum(1 for a in canonical_appts if day_start <= a.appointment_date <= day_end)
         
         appointment_labels.append(day_date.strftime('%a'))
         appointment_data.append(day_count)
         
     # Role distribution
     total_patients = User.objects.filter(role='patient').count()
-    total_doctors = User.objects.filter(role='doctor').count()
+    total_doctors = Doctor.objects.count()
+    active_doctors = Doctor.objects.filter(is_available=True).count()
+    paused_doctors = total_doctors - active_doctors
     total_admins = User.objects.filter(role='admin').count()
 
-    # Content, task, and notification health
+    # Content dashboard counts
     total_blogs = BlogPost.objects.count()
     published_blogs = BlogPost.objects.filter(status='published').count()
-    pending_blogs = BlogPost.objects.filter(status='pending').count()
-    total_daily_tasks = DailyTask.objects.count()
-    active_daily_tasks = DailyTask.objects.filter(is_active=True).count()
-    completed_task_entries = TaskCompletion.objects.filter(is_completed=True).count()
-    unread_notifications = Notification.objects.filter(is_read=False).count()
     
     # Real revenue data
-    paid_statuses = ['completed', 'test_paid']
-    total_revenue = Payment.objects.filter(status__in=paid_statuses).aggregate(
+    total_revenue = patient_payments.filter(status='completed').aggregate(
         total=Sum('amount')
     )['total'] or 0
     
@@ -113,32 +165,41 @@ def admin_dashboard(request):
     if total_revenue:
         total_revenue = int(total_revenue)
 
-    active_email_config = SystemEmailConfig.active()
-    active_payment_accounts = list(PaymentReceiverAccount.objects.filter(is_active=True).order_by('payment_method', 'account_name'))
-    active_payment_methods = sorted({account.get_payment_method_display() for account in active_payment_accounts})
     default_receivers = {
         method: PaymentReceiverAccount.default_for_method(method)
         for method in ['bkash', 'nagad', 'card', 'bank']
     }
-    recent_payments = Payment.objects.select_related(
+    
+    # Extra calculations for the dashboard cards
+    high_severe_assessments = patient_assessments.filter(stress_level__in=['high', 'severe']).count()
+    otp_verified_payments = patient_payments.filter(otp_verified_at__isnull=False).count()
+    total_assessment_questions = AssessmentQuestion.objects.count()
+    active_assessment_questions = AssessmentQuestion.objects.filter(is_active=True).count()
+
+    recent_payments = patient_payments.select_related(
         'appointment__patient',
         'appointment__doctor__user',
         'payment_receiver_account',
     ).order_by('-created_at')[:5]
     recent_users = User.objects.order_by('-date_joined')[:5]
-    recent_appointments = Appointment.objects.select_related('patient', 'doctor__user').order_by('-appointment_date')[:5]
+    recent_appointments = sorted(
+        canonical_appts,
+        key=lambda appointment: appointment.created_at,
+        reverse=True
+    )[:5]
     recent_consultations = Consultation.objects.select_related(
         'appointment__patient',
         'appointment__doctor__user',
     ).order_by('-created_at')[:5]
-    recent_notifications = Notification.objects.select_related('user').order_by('-created_at')[:5]
     recent_activity = LogEntry.objects.select_related('content_type', 'user').order_by('-action_time')[:10]
     
     context = {
         'total_users': total_users,
         'total_appointments': total_appointments,
         'total_assessments': total_assessments,
+        'high_severe_assessments': high_severe_assessments,
         'total_payments': total_payments,
+        'otp_verified_payments': otp_verified_payments,
         'total_patients': total_patients,
         'total_doctors': total_doctors,
         'total_admins': total_admins,
@@ -147,38 +208,27 @@ def admin_dashboard(request):
         'local_today': local_today,
         'today_appointments': today_appointments,
         'upcoming_appointments': upcoming_appointments,
+        'active_consultations': active_consultations,
         'completed_consultations': completed_consultations,
         'incomplete_consultations': incomplete_consultations,
         'total_blogs': total_blogs,
         'published_blogs': published_blogs,
-        'pending_blogs': pending_blogs,
-        'total_daily_tasks': total_daily_tasks,
-        'active_daily_tasks': active_daily_tasks,
-        'completed_task_entries': completed_task_entries,
-        'unread_notifications': unread_notifications,
-        'active_email_config': active_email_config,
-        'email_config_active': bool(active_email_config),
-        'default_from_email': active_email_config.default_from_email if active_email_config else '',
-        'active_payment_accounts': active_payment_accounts,
-        'active_payment_methods': active_payment_methods,
-        'active_payment_method_count': len(active_payment_methods),
         'default_receivers': default_receivers,
-        'active_bkash_receiver': default_receivers['bkash'],
-        'active_nagad_receiver': default_receivers['nagad'],
-        'active_card_receiver': default_receivers['card'],
-        'active_bank_receiver': default_receivers['bank'],
+        'total_assessment_questions': total_assessment_questions,
+        'active_assessment_questions': active_assessment_questions,
         'recent_payments': recent_payments,
         'recent_users': recent_users,
         'recent_appointments': recent_appointments,
         'recent_consultations': recent_consultations,
-        'recent_notifications': recent_notifications,
-        'failed_email_logs': [],
         'action_list': recent_activity,
         # Chart data - properly serialized for JavaScript
         'user_growth_labels': json.dumps(user_growth_labels),
         'user_growth_data': json.dumps(user_growth_data),
         'appointment_labels': json.dumps(appointment_labels),
         'appointment_data': json.dumps(appointment_data),
+        'total_doctors': total_doctors,
+        'active_doctors': active_doctors,
+        'paused_doctors': paused_doctors,
         'title': 'Admin Dashboard',
     }
     
@@ -223,15 +273,19 @@ def doctors_detail(request):
     doctors = Doctor.objects.prefetch_related('specializations', 'primary_focuses').select_related('user').order_by('-created_at')
     total_doctors = doctors.count()
     active_doctors = doctors.filter(is_available=True).count()
+    paused_doctors = total_doctors - active_doctors
     specialties = list(
         DoctorSpecialization.objects.filter(doctors__in=doctors).distinct().values_list('label', flat=True)
     )
-    total_appointments = Appointment.objects.filter(doctor__in=doctors).count()
+    
+    appointment_metrics = _get_admin_appointment_snapshot()
+    total_appointments = appointment_metrics['total']
     
     context = {
         'doctors': doctors,
         'total_doctors': total_doctors,
         'active_doctors': active_doctors,
+        'paused_doctors': paused_doctors,
         'specialties': specialties,
         'total_appointments': total_appointments,
         'title': 'Doctors Management',
@@ -244,32 +298,18 @@ def appointments_detail(request):
     """
     Appointments management detail page
     """
-    appointments = Appointment.objects.select_related(
-        'patient',
-        'doctor__user'
-    ).order_by('-appointment_date')
-    
-    total_appointments = appointments.count()
-    pending_appointments = appointments.filter(status='pending_payment').count()
-    scheduled_appointments = appointments.filter(status='scheduled').count()
-    confirmed_appointments = appointments.filter(status='confirmed').count()
-    in_progress_appointments = appointments.filter(status='in_progress').count()
-    completed_appointments = appointments.filter(status='completed').count()
-    cancelled_appointments = appointments.filter(status='cancelled').count()
-    
+    appointment_metrics = _get_admin_appointment_snapshot()
+
     context = {
-        'appointments': appointments,
-        'total_appointments': total_appointments,
-        'pending_appointments': pending_appointments,
-        'scheduled_appointments': scheduled_appointments,
-        'confirmed_appointments': confirmed_appointments,
-        'in_progress_appointments': in_progress_appointments,
-        'completed_appointments': completed_appointments,
-        'cancelled_appointments': cancelled_appointments,
-        'status_choices': Appointment.STATUS_CHOICES,
+        'appointments': appointment_metrics['appointments'],
+        'total_appointments': appointment_metrics['total'],
+        'upcoming_appointments': appointment_metrics['upcoming'],
+        'active_appointments': appointment_metrics['active'],
+        'completed_appointments': appointment_metrics['completed'],
+        'unattended_appointments': appointment_metrics['unattended'],
         'title': 'Appointments Management',
     }
-    
+
     return render(request, 'admin/appointments_detail.html', context)
 
 @staff_required
@@ -277,7 +317,7 @@ def assessments_detail(request):
     """
     Assessments management detail page
     """
-    assessments = PatientAssessment.objects.select_related('patient').order_by('-created_at')
+    assessments = PatientAssessment.objects.filter(patient__role='patient').select_related('patient').order_by('-created_at')
     total_assessments = assessments.count()
     stress_counts = {
         level: assessments.filter(stress_level=level).count()
@@ -332,20 +372,11 @@ def _assessment_question_formset(post_data=None, question=None):
 
 
 def _assessment_question_common_context(request, question_form, option_formset, instance=None):
-    standard_options = [
-        {'option_order': 1, 'option_text': 'Never', 'score': 0},
-        {'option_order': 2, 'option_text': 'Rarely', 'score': 1},
-        {'option_order': 3, 'option_text': 'Sometimes', 'score': 2},
-        {'option_order': 4, 'option_text': 'Often', 'score': 3},
-        {'option_order': 5, 'option_text': 'Always', 'score': 4},
-    ]
     return {
         'question_form': question_form,
         'option_formset': option_formset,
         'question': instance,
         'choice_based_types': {'single_choice', 'multiple_choice', 'likert_scale', 'yes_no'},
-        'standard_options_json': json.dumps(standard_options),
-        'standard_options': standard_options,
         'core_tracks': CORE_TRACKS,
         'dynamic_question_groups': DYNAMIC_QUESTION_GROUPS,
         'title': 'Assessment Question',
@@ -355,40 +386,11 @@ def _assessment_question_common_context(request, question_form, option_formset, 
 @staff_required
 def assessment_questions_manage(request):
     questions = AssessmentQuestion.objects.order_by('track_number', 'id')
-    group_filter = request.GET.get('group', 'all')
-    status_filter = request.GET.get('status', 'all')
-    category_filter = request.GET.get('category', 'all')
-
-    if group_filter == 'general':
-        questions = questions.filter(track_number__lte=7)
-    elif group_filter == 'dynamic':
-        questions = questions.filter(track_number__gt=7)
-
-    if status_filter == 'active':
-        questions = questions.filter(is_active=True)
-    elif status_filter == 'inactive':
-        questions = questions.filter(is_active=False)
-
-    if category_filter != 'all':
-        questions = questions.filter(category=category_filter)
 
     total_questions = AssessmentQuestion.objects.count()
-    general_count = AssessmentQuestion.objects.filter(track_number__lte=7).count()
-    dynamic_count = AssessmentQuestion.objects.filter(track_number__gt=7).count()
-    missing_bangla_count = AssessmentQuestion.objects.filter(question_text_bn__isnull=True).count() + AssessmentQuestion.objects.filter(question_text_bn='').count()
     return render(request, 'admin/assessment_questions.html', {
         'questions': questions,
         'total_questions': total_questions,
-        'filtered_questions': questions.count(),
-        'general_count': general_count,
-        'dynamic_count': dynamic_count,
-        'active_count': AssessmentQuestion.objects.filter(is_active=True).count(),
-        'inactive_count': AssessmentQuestion.objects.filter(is_active=False).count(),
-        'missing_bangla_count': missing_bangla_count,
-        'category_choices': AssessmentQuestion.CATEGORY_CHOICES,
-        'current_group': group_filter,
-        'current_status': status_filter,
-        'current_category': category_filter,
         'dynamic_question_groups': DYNAMIC_QUESTION_GROUPS,
         'title': 'Assessment Questions',
     })
@@ -480,8 +482,26 @@ def assessment_question_edit(request, question_id):
 
 @staff_required
 @require_http_methods(['POST'])
+def assessment_question_toggle_status(request, question_id):
+    question = get_object_or_404(AssessmentQuestion, id=question_id)
+    if question.is_core:
+        messages.warning(request, 'Core questions cannot be deactivated.')
+        return redirect('assessment_questions_manage')
+    
+    question.is_active = not question.is_active
+    question.save(update_fields=['is_active'])
+    status_text = 'activated' if question.is_active else 'deactivated'
+    messages.success(request, f'Assessment question successfully {status_text}.')
+    return redirect('assessment_questions_manage')
+
+
+@staff_required
+@require_http_methods(['POST'])
 def assessment_question_delete(request, question_id):
     question = get_object_or_404(AssessmentQuestion, id=question_id)
+    if question.track_number <= 10:
+        messages.warning(request, 'The original assessment questions cannot be deleted.')
+        return redirect('assessment_questions_manage')
     if question.is_core:
         messages.warning(request, CORE_ASSESSMENT_WARNING)
         return redirect('assessment_questions_manage')
@@ -531,15 +551,19 @@ def admin_payments(request):
     """
     Admin payments management page with comprehensive payment details
     """
-    # Get all payments with related data
-    payments = Payment.objects.select_related(
+    # Get all payments with related data, filtering out non-patient payments and legacy test_paid
+    payments = _get_admin_payment_queryset().select_related(
         'appointment__patient',
         'appointment__doctor__user'
     ).order_by('-created_at')
-    
+
     # Calculate statistics
-    paid_statuses = ['completed', 'test_paid']
+    paid_statuses = ['completed']
     total_payments = payments.count()
+    
+    # Calculate OTP verified payments count
+    otp_verified_count = payments.filter(otp_verified_at__isnull=False).count()
+    
     total_revenue = payments.filter(status__in=paid_statuses).aggregate(
         total=Sum('amount')
     )['total'] or 0
@@ -555,7 +579,8 @@ def admin_payments(request):
     # Payment status breakdown
     status_counts = {}
     for status, label in Payment.STATUS_CHOICES:
-        status_counts[status] = payments.filter(status=status).count()
+        if status not in ['test_paid', 'refunded']:
+            status_counts[status] = payments.filter(status=status).count()
     
     # Recent transactions (last 10)
     recent_payments = payments[:10]
@@ -594,6 +619,7 @@ def admin_payments(request):
     context = {
         'payments': payments,
         'total_payments': total_payments,
+        'otp_verified_count': otp_verified_count,
         'total_revenue': total_revenue,
         'total_commission': total_commission,
         'total_doctor_earnings': total_doctor_earnings,
@@ -603,7 +629,6 @@ def admin_payments(request):
         'monthly_revenue': monthly_revenue,
         'doctor_earnings': doctor_earnings,
         'status_choices': Payment.STATUS_CHOICES,
-        'active_payment_accounts': PaymentReceiverAccount.objects.filter(is_active=True).order_by('payment_method', 'account_name'),
     }
     
     return render(request, 'admin/admin_payments.html', context)

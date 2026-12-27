@@ -47,21 +47,21 @@ Local safe fallback
 ```env
 CHATBOT_AI_ENABLED=True
 CHATBOT_AI_PROVIDER=gemini
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.2:3b
+OPENAI_COMPAT_BASE_URL=https://your-provider-endpoint/v1
+OPENAI_COMPAT_MODEL=gemini-3.5-flash
 CHATBOT_TIMEOUT=6
 ```
 
 Recommended starter model:
 
 ```bash
-gemini pull llama3.2:3b
+Use Gemini 3.5 Flash API
 ```
 
 Stronger model if the machine can handle it:
 
 ```bash
-gemini pull llama3.1:8b
+Use Gemini 3.5 Flash API
 ```
 
 ### Optional cloud provider: Gemini

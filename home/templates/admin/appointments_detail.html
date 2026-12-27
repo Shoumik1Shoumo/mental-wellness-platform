@@ -196,6 +196,7 @@
 .stat-card.scheduled::before { background: var(--warning-color); }
 .stat-card.completed::before { background: var(--success-color); }
 .stat-card.cancelled::before { background: var(--danger-color); }
+.stat-card.active::before { background: var(--info-color); }
 
 .stat-card:hover {
     transform: translateY(-4px);
@@ -222,6 +223,7 @@
 .stat-card.scheduled .icon { background: linear-gradient(135deg, var(--warning-color), #fbbf24); }
 .stat-card.completed .icon { background: linear-gradient(135deg, var(--success-color), #34d399); }
 .stat-card.cancelled .icon { background: linear-gradient(135deg, var(--danger-color), #f87171); }
+.stat-card.active .icon { background: linear-gradient(135deg, var(--info-color), #60a5fa); }
 
 .stat-card h3 {
     color: var(--gray-color);
@@ -249,8 +251,8 @@
 /* Main Content Layout */
 .appointments-content {
     display: grid;
-    grid-template-columns: 1fr 380px;
-    gap: 2rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
     align-items: start;
 }
 
@@ -427,28 +429,28 @@
     border-color: rgba(245, 158, 11, 0.2);
 }
 
-.status-badge.scheduled {
+.status-badge.upcoming {
     background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(37, 99, 235, 0.1));
     color: var(--info-color);
     border-color: rgba(59, 130, 246, 0.2);
 }
 
-.status-badge.in_progress {
-    background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(124, 58, 237, 0.1));
-    color: #7c3aed;
-    border-color: rgba(139, 92, 246, 0.2);
-}
-
-.status-badge.confirmed {
+.status-badge.active {
     background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(52, 211, 153, 0.1));
     color: var(--success-color);
     border-color: rgba(16, 185, 129, 0.2);
 }
 
 .status-badge.completed {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(52, 211, 153, 0.1));
-    color: var(--success-color);
-    border-color: rgba(16, 185, 129, 0.2);
+    background: linear-gradient(135deg, rgba(107, 114, 128, 0.1), rgba(156, 163, 175, 0.1));
+    color: var(--gray-color);
+    border-color: rgba(107, 114, 128, 0.2);
+}
+
+.status-badge.unattended {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(251, 191, 36, 0.1));
+    color: #d97706;
+    border-color: rgba(245, 158, 11, 0.2);
 }
 
 .status-badge.cancelled {
@@ -518,87 +520,10 @@
     box-shadow: var(--shadow-md);
 }
 
-/* Sidebar */
-.sidebar {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-}
-
-.status-breakdown,
-.quick-actions {
-    background: var(--white);
-    border-radius: var(--border-radius);
-    padding: 1.5rem;
-    box-shadow: var(--shadow-lg);
-    border: 1px solid rgba(0, 0, 0, 0.05);
-}
-
-.status-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 1rem 0;
-    border-bottom: 1px solid var(--light-gray);
-}
-
-.status-item:last-child {
-    border-bottom: none;
-}
-
-.status-count {
-    font-weight: 700;
-    color: var(--dark-color);
-    font-size: 1.25rem;
-}
-
-.action-btn {
-    background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
-    color: var(--white);
-    border: none;
-    padding: 0.875rem 1.25rem;
-    border-radius: var(--border-radius);
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: var(--transition);
-    text-decoration: none;
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.75rem;
-    width: 100%;
-    justify-content: center;
-    box-shadow: var(--shadow-md);
-}
-
-.action-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-xl);
-    background: linear-gradient(135deg, var(--primary-dark), var(--primary-color));
-}
-
-.action-btn-outline {
-    background: var(--white);
-    border: 2px solid var(--primary-color);
-    color: var(--primary-color);
-}
-
-.action-btn-outline:hover {
-    background: var(--primary-color);
-    color: var(--white);
-}
-
 /* Responsive Design */
 @media (max-width: 1200px) {
     .appointments-content {
         grid-template-columns: 1fr;
-    }
-    
-    .sidebar {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-        gap: 1.5rem;
     }
 }
 
@@ -693,24 +618,17 @@
 </style>
 {% endblock %}
 
+{% block content_title %}{% endblock %}
+
 {% block content %}
 <div class="appointments-container">
+
     <!-- Header Section -->
     <div class="appointments-header">
         <div class="header-content">
             <div>
                 <h1>Appointment Management</h1>
                 <p class="subtitle">Comprehensive appointment scheduling and management system</p>
-            </div>
-            <div class="header-actions">
-                <button class="btn-primary" onclick="exportAppointmentData()">
-                    <i class="fas fa-download"></i>
-                    Export Data
-                </button>
-                <a class="btn-secondary" href="/admin/home/appointment/add/">
-                    <i class="fas fa-calendar-plus"></i>
-                    Schedule Appointment
-                </a>
             </div>
         </div>
     </div>
@@ -722,35 +640,44 @@
                 <i class="fas fa-calendar-check"></i>
             </div>
             <h3>Total Appointments</h3>
-            <div class="value">{{ total_appointments|default:"0" }}</div>
-            <div class="change">All time appointments</div>
+            <div class="value">{{ total_appointments|default:"0" }}</div>       
+            <div class="change">All valid patient appointments</div>
         </div>
-        
+
         <div class="stat-card scheduled">
             <div class="icon">
                 <i class="fas fa-clock"></i>
             </div>
             <h3>Upcoming</h3>
-            <div class="value">{{ scheduled_appointments|add:confirmed_appointments|default:"0" }}</div>
-            <div class="change">Scheduled or confirmed</div>
+            <div class="value">{{ upcoming_appointments|default:"0" }}</div>
+            <div class="change">Scheduled or waiting</div>
         </div>
-        
+
+        <div class="stat-card active">
+            <div class="icon">
+                <i class="fas fa-bolt"></i>
+            </div>
+            <h3>Active</h3>
+            <div class="value">{{ active_appointments|default:"0" }}</div>
+            <div class="change">In progress</div>
+        </div>
+
         <div class="stat-card completed">
             <div class="icon">
                 <i class="fas fa-check-circle"></i>
             </div>
             <h3>Completed</h3>
-            <div class="value">{{ completed_appointments|default:"0" }}</div>
+            <div class="value">{{ completed_appointments|default:"0" }}</div>   
             <div class="change">Successfully completed</div>
         </div>
-        
-        <div class="stat-card cancelled">
-            <div class="icon">
-                <i class="fas fa-times-circle"></i>
+
+        <div class="stat-card" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.05), rgba(251, 191, 36, 0.05)); border: 1px solid rgba(245, 158, 11, 0.1);">
+            <div class="icon" style="color: #d97706; background: rgba(245, 158, 11, 0.1);">
+                <i class="fas fa-user-times"></i>
             </div>
-            <h3>Cancelled</h3>
-            <div class="value">{{ cancelled_appointments|default:"0" }}</div>
-            <div class="change">Cancelled appointments</div>
+            <h3>Unattended</h3>
+            <div class="value">{{ unattended_appointments|default:"0" }}</div>
+            <div class="change">Doctor no-show</div>
         </div>
     </div>
 
@@ -761,17 +688,15 @@
                 <i class="fas fa-list"></i>
                 Appointment List
             </h2>
-            
+
             <!-- Filter Controls -->
             <div class="filter-controls">
-                <select id="statusFilter" onchange="filterAppointments()">
+                <select id="statusFilter" onchange="filterAppointments()">      
                     <option value="">All Status</option>
-                    <option value="pending_payment">Pending Payment</option>
-                    <option value="scheduled">Scheduled</option>
-                    <option value="confirmed">Confirmed</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="completed">Completed</option>
-                    <option value="cancelled">Cancelled</option>
+                    <option value="Upcoming">Upcoming</option>
+                    <option value="Active">Active</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Unattended">Unattended</option>
                 </select>
                 
                 <select id="dateFilter" onchange="filterAppointments()">
@@ -833,8 +758,8 @@
                             </div>
                         </td>
                         <td>
-                            <span class="status-badge {{ appointment.status }}">
-                                {{ appointment.get_status_display }}
+                            <span class="status-badge {{ appointment.presentation_status|lower }}">
+                                {{ appointment.presentation_status }}
                             </span>
                         </td>
                         <td>
@@ -844,10 +769,6 @@
                         </td>
                         <td>
                             <div class="action-buttons">
-                                <a class="action-btn-small" href="/admin/home/appointment/{{ appointment.id }}/change/">
-                                    <i class="fas fa-eye"></i>
-                                    View
-                                </a>
                                 <a class="action-btn-small action-btn-edit" href="/admin/home/appointment/{{ appointment.id }}/change/">
                                     <i class="fas fa-edit"></i>
                                     Edit
@@ -870,70 +791,6 @@
                 </tbody>
             </table>
         </div>
-        
-        <!-- Sidebar -->
-        <div class="sidebar">
-            <!-- Status Breakdown -->
-            <div class="status-breakdown">
-                <h3 class="section-title">
-                    <i class="fas fa-chart-pie"></i>
-                    Status Breakdown
-                </h3>
-                <div class="status-item">
-                    <div class="status-label">
-                        <span class="status-badge pending_payment" style="font-size: 0.75rem;">Pending Payment</span>
-                    </div>
-                    <div class="status-count">{{ pending_appointments|default:"0" }}</div>
-                </div>
-                <div class="status-item">
-                    <div class="status-label">
-                        <span class="status-badge scheduled" style="font-size: 0.75rem;">Scheduled</span>
-                    </div>
-                    <div class="status-count">{{ scheduled_appointments|default:"0" }}</div>
-                </div>
-                <div class="status-item">
-                    <div class="status-label">
-                        <span class="status-badge confirmed" style="font-size: 0.75rem;">Confirmed</span>
-                    </div>
-                    <div class="status-count">{{ confirmed_appointments|default:"0" }}</div>
-                </div>
-                <div class="status-item">
-                    <div class="status-label">
-                        <span class="status-badge in_progress" style="font-size: 0.75rem;">In Progress</span>
-                    </div>
-                    <div class="status-count">{{ in_progress_appointments|default:"0" }}</div>
-                </div>
-                <div class="status-item">
-                    <div class="status-label">
-                        <span class="status-badge completed" style="font-size: 0.75rem;">Completed</span>
-                    </div>
-                    <div class="status-count">{{ completed_appointments|default:"0" }}</div>
-                </div>
-                <div class="status-item">
-                    <div class="status-label">
-                        <span class="status-badge cancelled" style="font-size: 0.75rem;">Cancelled</span>
-                    </div>
-                    <div class="status-count">{{ cancelled_appointments|default:"0" }}</div>
-                </div>
-            </div>
-            
-            <!-- Quick Actions -->
-            <div class="quick-actions">
-                <h3 class="section-title">
-                    <i class="fas fa-bolt"></i>
-                    Quick Actions
-                </h3>
-                <a class="action-btn" href="/admin/home/appointment/add/">
-                    <i class="fas fa-calendar-plus"></i>
-                    Add Appointment
-                </a>
-                <button class="action-btn action-btn-outline" onclick="exportAppointmentData()">
-                    <i class="fas fa-download"></i>
-                    Export Visible Rows
-                </button>
-            </div>
-        </div>
-    </div>
 </div>
 
 <script>
@@ -1026,41 +883,6 @@ function resetFilters() {
     document.getElementById('dateFilter').value = '';
     document.getElementById('searchInput').value = '';
     filterAppointments();
-}
-
-// Export appointment data
-function exportAppointmentData() {
-    // Get all visible rows
-    const rows = document.querySelectorAll('.appointments-table tbody tr:not([style*="display: none"])');
-    let csv = 'Patient,Doctor,Date,Time,Status,Fee,Email,Specialty\n';
-    
-    rows.forEach(row => {
-        const cells = row.querySelectorAll('td');
-        if (cells.length < 6) {
-            return;
-        }
-        const rowData = [
-            cells[0].querySelector('h4').textContent,
-            cells[1].querySelector('h4').textContent,
-            cells[2].querySelector('.date').textContent,
-            cells[2].querySelector('.time').textContent,
-            cells[3].textContent.trim(),
-            cells[4].textContent.trim(),
-            cells[0].querySelector('p').textContent,
-            cells[1].querySelector('p').textContent
-        ].map(cell => `"${cell.trim()}"`).join(',');
-        
-        csv += rowData + '\n';
-    });
-    
-    // Create download link
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `appointment_report_${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
-    window.URL.revokeObjectURL(url);
 }
 
 </script>

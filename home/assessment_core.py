@@ -18,77 +18,41 @@ CORE_ASSESSMENT_WARNING = (
     'Core assessment questions cannot be deleted because they are required for patient assessment.'
 )
 
+# Short screening questionnaire inspired by PHQ-9 and GAD-7 concepts.
+# It is not a diagnostic tool; it is designed for MindLift demonstration screening.
 CORE_QUESTION_SPECS = [
-    {
-        'core_order': 1,
-        'question_text': GENERAL_QUESTION_TRANSLATIONS[1],
-        'question_text_bn': GENERAL_QUESTION_TRANSLATIONS_BN[1],
-        'category': 'Depression',
-        'weight_value': 3,
-    },
-    {
-        'core_order': 2,
-        'question_text': GENERAL_QUESTION_TRANSLATIONS[2],
-        'question_text_bn': GENERAL_QUESTION_TRANSLATIONS_BN[2],
-        'category': 'Depression',
-        'weight_value': 3,
-    },
-    {
-        'core_order': 3,
-        'question_text': GENERAL_QUESTION_TRANSLATIONS[3],
-        'question_text_bn': GENERAL_QUESTION_TRANSLATIONS_BN[3],
-        'category': 'Anxiety',
-        'weight_value': 2,
-    },
-    {
-        'core_order': 4,
-        'question_text': GENERAL_QUESTION_TRANSLATIONS[4],
-        'question_text_bn': GENERAL_QUESTION_TRANSLATIONS_BN[4],
-        'category': 'Anxiety',
-        'weight_value': 2,
-    },
-    {
-        'core_order': 5,
-        'question_text': GENERAL_QUESTION_TRANSLATIONS[5],
-        'question_text_bn': GENERAL_QUESTION_TRANSLATIONS_BN[5],
-        'category': 'Sleep',
-        'weight_value': 2,
-    },
-    {
-        'core_order': 6,
-        'question_text': GENERAL_QUESTION_TRANSLATIONS[6],
-        'question_text_bn': GENERAL_QUESTION_TRANSLATIONS_BN[6],
-        'category': 'Energy',
-        'weight_value': 1,
-    },
-    {
-        'core_order': 7,
-        'question_text': GENERAL_QUESTION_TRANSLATIONS[7],
-        'question_text_bn': GENERAL_QUESTION_TRANSLATIONS_BN[7],
-        'category': 'Self-esteem',
-        'weight_value': 3,
-    },
+    ("Over the last 2 weeks, how often have you had little interest or pleasure in doing things?", "Depression", 1),
+    ("Over the last 2 weeks, how often have you felt down, depressed, or hopeless?", "Depression", 1),
+    ("Over the last 2 weeks, how often have you felt tired or had little energy?", "Energy", 1),
+    ("Over the last 2 weeks, how often have you felt bad about yourself or felt like a failure?", "Self-esteem", 1),
+    ("Over the last 2 weeks, how often have you felt nervous, anxious, or on edge?", "Anxiety", 1),
+    ("Over the last 2 weeks, how often have you found it difficult to control your worrying?", "Anxiety", 1),
+    ("Over the last 2 weeks, how often have you worried too much about different things?", "Anxiety", 1),
+    ("Over the last 2 weeks, how often have you experienced problems with your sleep?", "Sleep", 1),
+    ("Over the last 2 weeks, how often have you had difficulty concentrating on tasks?", "Energy", 1),
+    ("Over the last 2 weeks, how often have emotional difficulties affected your daily activities?", "Self-esteem", 1),
 ]
 
 
-def _core_defaults(spec):
-    core_order = spec['core_order']
+
+def _core_defaults(spec, order):
+    question_text, category, weight = spec
     return {
-        'question_text': spec['question_text'],
-        'question_text_bn': spec['question_text_bn'],
-        'category': spec['category'],
-        'weight_value': spec['weight_value'],
-        'track_number': core_order,
+        'question_text': question_text,
+        'category': category,
+        'weight_value': weight,
+        'track_number': order,
         'question_type': 'likert_scale',
         'option_choices': deepcopy(STANDARD_OPTION_CHOICES),
         'option_choices_bn': deepcopy(STANDARD_OPTION_CHOICES_BN),
         'required': True,
-        'is_required': True,
+        'is_required': order <= 7,
         'is_active': True,
         'reverse_scoring': False,
-        'is_core': True,
-        'core_order': core_order,
+        'is_core': order <= 7,
+        'core_order': order if order <= 7 else None,
     }
+
 
 
 def _find_existing_core_question(spec):
@@ -129,18 +93,15 @@ def _merge_duplicate_question(primary, duplicate):
 def ensure_core_assessment_questions():
     summary = {'created': 0, 'repaired': 0, 'already_ok': 0}
 
-    for spec in CORE_QUESTION_SPECS:
-        defaults = _core_defaults(spec)
-        question, matches = _find_existing_core_question(spec)
+    for order, spec in enumerate(CORE_QUESTION_SPECS, start=1):
+        question_text, category, weight = spec
+        question = AssessmentQuestion.objects.filter(track_number=order).first()
+        defaults = _core_defaults(spec, order)
 
         if question is None:
             AssessmentQuestion.objects.create(**defaults)
             summary['created'] += 1
             continue
-
-        for duplicate in matches:
-            if duplicate.pk != question.pk:
-                _merge_duplicate_question(question, duplicate)
 
         changed = False
         for field_name, expected_value in defaults.items():
@@ -160,9 +121,17 @@ def ensure_core_assessment_questions():
 def get_active_core_questions():
     return list(
         AssessmentQuestion.objects.filter(
-            is_core=True,
             is_active=True,
-            core_order__gte=1,
-            core_order__lte=7,
-        ).order_by('core_order', 'id')[:7]
+            track_number__gte=1,
+            track_number__lte=10,
+        ).order_by('track_number', 'id')[:10]
+    )
+
+
+def get_additional_assessment_questions():
+    return list(
+        AssessmentQuestion.objects.filter(
+            is_active=True,
+            track_number__gt=10,
+        ).order_by('track_number', 'id')
     )

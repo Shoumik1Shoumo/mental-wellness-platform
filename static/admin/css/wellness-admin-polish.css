@@ -39,7 +39,28 @@ body {
     gap: 14px;
     border-bottom: 1px solid var(--mw-border);
     box-shadow: 0 8px 24px rgba(31, 45, 61, 0.055);
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    z-index: 100;
+    background: #ffffff;
 }
+
+.main {
+    align-items: stretch;
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 64px; /* Account for fixed header */
+    min-height: calc(100vh - 64px);
+}
+
+.content {
+    padding: 18px 20px 28px;
+    margin-top: 20px; /* Add margin-top so the fixed header doesn't overlap content */
+}
+
 
 .admin-brand-mark {
     width: 38px;
@@ -92,6 +113,16 @@ body {
     border-right: 1px solid var(--mw-border);
     background: rgba(255, 255, 255, 0.9);
     box-shadow: 10px 0 26px rgba(31, 45, 61, 0.035);
+    position: fixed;
+    top: 64px;
+    bottom: 0;
+    overflow-y: auto;
+    z-index: 90;
+}
+
+body:not(.popup) .main:has(#nav-sidebar.wellness-sidebar) .content,
+body:not(.popup) .main:has(#nav-sidebar.wellness-sidebar) .admin-breadcrumb-shell {
+    margin-left: 252px;
 }
 
 .toggle-nav-sidebar {
@@ -248,7 +279,8 @@ div.breadcrumbs {
 }
 
 .admin-dashboard-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    display: flex;
+    flex-direction: column;
     gap: 18px;
 }
 
@@ -337,9 +369,9 @@ input[type="submit"],
 }
 
 #changelist table thead th {
-    position: sticky;
-    top: 64px;
-    z-index: 5;
+    position: static;
+    top: auto;
+    z-index: auto;
     background: #f3faff !important;
     color: #405569;
     font-size: 0.74rem;

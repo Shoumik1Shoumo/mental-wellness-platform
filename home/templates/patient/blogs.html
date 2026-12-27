@@ -32,6 +32,7 @@
                         <li><a href="{% url 'assessment' %}">Assessment</a></li>
                         <li><a href="{% url 'doctors_list' %}">Doctors</a></li>
                         <li><a href="{% url 'patient_appointments' %}">Appointments</a></li>
+                        <li><a href="{% url 'blogs' %}">Blogs</a></li>
                     {% elif user.role == 'doctor' %}
                         <li><a href="{% url 'doctor_dashboard' %}">Dashboard</a></li>
                         <li><a href="{% url 'doctor_appointments' %}">Appointments</a></li>
@@ -44,7 +45,8 @@
                     <li><a href="{% url 'logout' %}">Logout</a></li>
                 {% else %}
                     <li><a href="{% url 'home' %}">Home</a></li>
-                    <li><a href="{% url 'blogs' %}" class="active">Blogs</a></li>
+                    <li><a href="{% url 'home' %}#find-doctors">Find Doctors</a></li>
+                    <li><a href="{% url 'blogs' %}">Blogs</a></li>
                     <li><a href="{% url 'about' %}">About Us</a></li>
                     <li><a href="{% url 'login' %}">Login</a></li>
                     <li><a href="{% url 'register' %}">Register</a></li>
@@ -58,13 +60,35 @@
         <div class="container">
             <div class="hero-content">
                 <h1>Mental Health & Wellness Blog</h1>
-                <p>Personalized content based on your assessment results and mental health journey</p>
+                <p>Practical guidance for mental wellness and everyday challenges.</p>
                 {% if last_assessment %}
                 <div class="assessment-badge">
                     <i class="fas fa-chart-line"></i>
                     <span>Your stress level: <strong>{{ stress_level|title }}</strong></span>
+                    <div class="empty-category" id="emptyCategoryMessage" style="display: none;">
+                        <i class="fas fa-inbox"></i>
+                        <h3>No articles are currently available in this topic.</h3>
+                    </div>
                 </div>
                 {% endif %}
+                
+                <div class="search-container mt-4">
+                    <form action="{% url 'blogs' %}" method="GET" class="blog-search-form" id="blogSearchForm" autocomplete="off">
+                        <div class="blog-search-row">
+                            <input type="search" name="q" value="{{ search_query }}" class="blog-search-input" placeholder="Search by topic or describe what you're experiencing..." aria-label="Search blogs" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+                            <button class="blog-search-button btn btn-primary" type="submit" id="searchSubmitBtn">
+                                <span class="btn-text"><i class="fas fa-search"></i> Search</span>
+                            </button>
+                        </div>
+                    </form>
+                    
+                    <div id="search-loader" class="search-loader-overlay" style="display: none;">
+                        <div class="loader-content">
+                            <div class="search-dot"></div>
+                            <span class="loader-text">Searching relevant articles...</span>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </section>
@@ -72,185 +96,230 @@
     <!-- Blog Content -->
     <main class="blog-main">
         <div class="container">
-            <!-- Selected Category Blogs -->
-            {% if selected_category %}
-            <section class="selected-category-section">
-                <div class="section-header">
-                    <h2><i class="fas fa-{{ selected_category|default:'circle'|category_icon }}"></i> {{ selected_category_name }}</h2>
-                    <p>Articles specifically about {{ selected_category_name|lower }}</p>
-                    <a href="{% url 'blogs' %}" class="back-to-all">
-                        <i class="fas fa-arrow-left"></i> Back to All Categories
-                    </a>
+            <!-- Featured Blog Section -->
+            {% if not is_search and featured_blog %}
+            <section class="featured-blog-section mb-5">
+                <div class="section-header mb-4" style="text-align: left; justify-content: flex-start;">
+                    <h2 class="font-weight-bold"><i class="fas fa-star text-warning"></i> FEATURED ARTICLE</h2>
                 </div>
-                {% if selected_category_blogs %}
-                <div class="articles-grid">
-                    {% for blog in selected_category_blogs %}
-                    <a href="{% url 'blog_detail' blog.slug %}" class="article-card" style="text-decoration: none; color: inherit;">
-                        <div class="article-image">
-                            {% if blog.featured_image %}
-                            <img src="{{ blog.featured_image }}" alt="{{ blog.title }}">
-                            {% else %}
-                            <div style="height: 200px; background: linear-gradient(135deg, #08a1f7, #00d4ff); display: flex; align-items: center; justify-content: center; color: white; font-size: 3rem;">
-                                <i class="fas fa-file-alt"></i>
-                            </div>
-                            {% endif %}
-                            <span class="article-category">{{ blog.get_category_display }}</span>
+                <div class="featured-card-wrapper">
+                    <div class="featured-card-inner {% if not featured_blog.featured_image %}featured-text-only{% endif %}">
+                        {% if featured_blog.featured_image %}
+                        <div class="featured-image-col">
+                            <img src="{{ featured_blog.featured_image }}" class="card-img" alt="{{ featured_blog.title }}">
                         </div>
-                        <div class="article-content">
-                            <h3>{{ blog.title }}</h3>
-                            <p>{{ blog.excerpt|truncatewords:20 }}</p>
-                            <div class="article-meta">
-                                <span class="author">By Dr. {{ blog.author.user.get_full_name }}</span>
-                                <span class="read-time">{{ blog.read_time }} min read</span>
+                        {% endif %}
+                        <div class="featured-content-col">
+                            <div class="featured-content-body">
+                                <div class="featured-badge">{{ featured_blog.get_category_display }}</div>
+                                <h3 class="featured-title">{{ featured_blog.title }}</h3>
+                                <p class="featured-excerpt">{{ featured_blog.excerpt|truncatewords:25 }}</p>
+                                <div class="featured-meta-footer">
+                                    <div class="featured-author-info">
+                                        <div class="doctor-details">
+                                            <p class="doctor-name">{{ featured_blog.author.name }} &bull; {{ featured_blog.read_time }} min read</p>
+                                        </div>
+                                    </div>
+                                    <div class="featured-actions">
+                                        <a href="{% url 'blog_detail' featured_blog.slug %}" class="btn btn-primary featured-read-btn" style="text-decoration: none;">Read Article &rarr;</a>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                        <div class="article-footer">
-                            <span class="read-more">Read Article <i class="fas fa-arrow-right"></i></span>
-                        </div>
-                    </a>
-                    {% endfor %}
+                    </div>
                 </div>
-                {% else %}
-                <div class="empty-category">
-                    <i class="fas fa-inbox"></i>
-                    <h3>No articles in this category yet</h3>
-                    <p>We're working on adding more content for {{ selected_category_name|lower }}. Check back soon!</p>
-                    <a href="{% url 'blogs' %}" class="btn-base btn-primary">Browse Other Categories</a>
-                </div>
-                {% endif %}
             </section>
             {% endif %}
 
+            <!-- Selected Category Blogs handled by All Articles Section -->
+
             <!-- Browse by Category Section -->
-            <section class="categories-section">
-                <div class="section-header">
-                    <h2><i class="fas fa-th-large"></i> Browse by Category</h2>
-                    <p>Explore articles organized by mental health topics</p>
-                </div>
-                <div class="categories-grid">
-                    {% for cat_key, cat_name in categories %}
-                    <div class="category-card" onclick="filterByCategory('{{ cat_key }}')">
-                        <div class="category-icon {{ cat_key }}">
-                            <i class="fas fa-{{ cat_key|category_icon }}"></i>
-                        </div>
-                        <h3>{{ cat_name }}</h3>
-                        {% if category_blogs|lookup:cat_key %}
-                            {% with blogs=category_blogs|lookup:cat_key %}
-                                {% if blogs %}
-                                    <p>{{ blogs.0.excerpt|truncatewords:8 }}</p>
-                                    <span class="article-count">{{ blogs|length }} Article{{ blogs|length|pluralize }}</span>
-                                {% else %}
-                                    <p>Content coming soon for this category</p>
-                                    <span class="article-count">Coming Soon</span>
-                                {% endif %}
-                            {% endwith %}
-                        {% else %}
-                            <p>Content coming soon for this category</p>
-                            <span class="article-count">Coming Soon</span>
-                        {% endif %}
-                    </div>
-                    {% endfor %}
-                </div>
-            </section>
+            <!-- Removed redundant Browse Topics standalone section -->
 
             <!-- All Articles Section -->
             <section class="all-articles-section" id="articlesGrid">
-                <div class="section-header">
-                    <h2><i class="fas fa-newspaper"></i> All Articles</h2>
-                    <div class="filter-controls">
-                        <button class="filter-btn active" onclick="showAllArticles()">All</button>
-                        <button class="filter-btn" onclick="filterByCategory('anxiety')">Anxiety</button>
-                        <button class="filter-btn" onclick="filterByCategory('depression')">Depression</button>
-                        <button class="filter-btn" onclick="filterByCategory('therapy')">Therapy</button>
-                        <button class="filter-btn" onclick="filterByCategory('mindfulness')">Mindfulness</button>
-                        <button class="filter-btn" onclick="filterByCategory('relationships')">Relationships</button>
-                        <button class="filter-btn" onclick="filterByCategory('self-care')">Self-Care</button>
-                        <button class="filter-btn" onclick="filterByCategory('sleep')">Sleep Health</button>
-                        <button class="filter-btn" onclick="filterByCategory('workplace')">Workplace</button>
-                        <button class="filter-btn" onclick="filterByCategory('mental-health')">Mental Health</button>
-                    </div>
+                <div class="section-header all-articles-header{% if is_search %} search-results-header{% endif %}">
+                    {% if is_search %}
+                        <h2><i class="fas fa-search"></i> Search Results for: "{{ search_query }}"</h2>
+                        <a href="{% url 'blogs' %}" class="clear-search-btn"><i class="fas fa-times" aria-hidden="true"></i> Clear Search</a>
+                    {% else %}
+                        <h2><i class="fas fa-newspaper"></i> <span id="articlesHeadingText">{% if selected_category %}{{ selected_category_name }} Articles{% else %}Browse Articles{% endif %}</span></h2>
+                        <div class="filter-controls">
+                            <a href="{% url 'blogs' %}" class="filter-btn {% if not selected_category %}active{% endif %}" data-category="" data-category-name="Browse">All</a>
+                            {% for cat_key, cat_name in active_categories %}
+                                <a href="{% url 'blogs' %}?category={{ cat_key }}" class="filter-btn {% if selected_category == cat_key %}active{% endif %}" data-category="{{ cat_key }}" data-category-name="{{ cat_name }}">{{ cat_name }}</a>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
                 </div>
                 
                 <div class="articles-grid">
                     {% if all_blogs %}
                         {% for blog in all_blogs %}
-                        <a href="{% url 'blog_detail' blog.slug %}" class="article-card" data-category="{{ blog.category }}" style="text-decoration: none; color: inherit; display: block !important;">
+                        <a href="{% url 'blog_detail' blog.slug %}" class="article-card" data-category="{{ blog.category }}" style="text-decoration: none; color: inherit;">
+                            {% if blog.featured_image %}
                             <div class="article-image">
-                                {% if blog.featured_image %}
                                 <img src="{{ blog.featured_image }}" alt="{{ blog.title }}">
-                                {% else %}
-                                <div style="height: 200px; background: linear-gradient(135deg, #08a1f7, #00d4ff); display: flex; align-items: center; justify-content: center; color: white; font-size: 3rem;">
-                                    <i class="fas fa-file-alt"></i>
-                                </div>
-                                {% endif %}
                                 <span class="article-category">{{ blog.get_category_display }}</span>
                             </div>
+                            {% endif %}
                             <div class="article-content">
+                                {% if not blog.featured_image %}
+                                <div class="article-category-text mb-2 text-primary font-weight-bold">{{ blog.get_category_display }}</div>
+                                {% endif %}
                                 <h3>{{ blog.title }}</h3>
-                                <p>{{ blog.excerpt|truncatewords:20 }}</p>
+                                <p class="article-excerpt">{{ blog.excerpt }}</p>
                                 <div class="article-meta">
-                                    <span class="author">By Dr. {{ blog.author.user.get_full_name }}</span>
-                                    <span class="read-time">{{ blog.read_time }} min read</span>
+                                    <span class="author">{{ blog.author.name }} &bull; {{ blog.read_time }} min read</span>
                                 </div>
                             </div>
                             <div class="article-footer">
-                                <span class="read-more">Read Article <i class="fas fa-arrow-right"></i></span>
+                                <span class="read-more">Read Article &rarr;</span>
                             </div>
                         </a>
                         {% endfor %}
                     {% else %}
-                    <div class="empty-category">
-                        <i class="fas fa-inbox"></i>
-                        <h3>No articles yet</h3>
-                        <p>We're working on adding more content. Check back soon!</p>
+                    <div class="empty-category" id="emptyCategoryMessage" {% if all_blogs %}style="display: none;"{% endif %}>
+                        {% if is_search %}
+                            <i class="fas fa-search-minus"></i>
+                            <h3>No relevant mental wellness articles found.</h3>
+                            <p>Try searching for stress, sleep, anxiety, study pressure, relationships, self-care, or mindfulness.</p>
+                        {% else %}
+                            <i class="fas fa-inbox"></i>
+                            <h3>No articles yet</h3>
+                            <p>We're working on adding more content. Check back soon!</p>
+                        {% endif %}
                     </div>
                     {% endif %}
                 </div>
+                
+                <div class="empty-category" id="emptyFilterMessage" style="display: none;">
+                    <i class="fas fa-inbox"></i>
+                    <h3>No articles are currently available in this topic.</h3>
+                </div>
             </section>
 
-                    </div>
+        </div>
     </main>
 
     
     <!-- JavaScript for category filtering -->
     <script>
-        // Ensure all articles are visible on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            const articles = document.querySelectorAll('.article-card');
-            articles.forEach(article => {
-                article.style.display = 'block';
-            });
-        });
-        
-        function filterByCategory(category) {
-            const articles = document.querySelectorAll('.article-card');
-            const filterButtons = document.querySelectorAll('.filter-btn');
-            
-            articles.forEach(article => {
-                if (article.dataset.category === category) {
-                    article.style.display = 'block';
-                } else {
-                    article.style.display = 'none';
+        function applyCategoryFilter(category, categoryName, updateUrl = true) {
+            const cards = document.querySelectorAll('.article-card');
+            let hasVisibleCards = false;
+
+            cards.forEach(card => {
+                const matches = !category || card.dataset.category === category;
+                card.classList.toggle('is-filter-hidden', !matches);
+                if (matches) {
+                    hasVisibleCards = true;
                 }
             });
+
+            // Handle empty state message
+            const emptyMessage = document.getElementById('emptyFilterMessage');
+            if (emptyMessage) {
+                emptyMessage.style.display = hasVisibleCards || cards.length === 0 ? 'none' : 'block';
+            }
             
-            // Update active button
-            filterButtons.forEach(btn => btn.classList.remove('active'));
-            event.target.classList.add('active');
-        }
-        
-        function showAllArticles() {
-            const articles = document.querySelectorAll('.article-card');
-            const filterButtons = document.querySelectorAll('.filter-btn');
-            
-            // Show all articles
-            articles.forEach(article => {
-                article.style.display = 'block';
+            // Hide Django's empty state if we are filtering
+            const djangoEmpty = document.getElementById('emptyCategoryMessage');
+            if (djangoEmpty && cards.length > 0) {
+                 djangoEmpty.style.display = 'none';
+            }
+
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.toggle('active', (btn.dataset.category || '') === category);
             });
+
+            const headingText = document.getElementById('articlesHeadingText');
+            if (headingText) {
+                if (category) {
+                    headingText.textContent = categoryName + ' Articles';
+                } else {
+                    headingText.textContent = 'Browse Articles';
+                }
+            }
+
+            if (updateUrl) {
+                const url = new URL(window.location.href);
+                if (category) {
+                    url.searchParams.set('category', category);
+                } else {
+                    url.searchParams.delete('category');
+                }
+                url.hash = '';
+                history.pushState({ category, categoryName }, '', url.pathname + url.search);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            // Check initial URL for category
+            const urlParams = new URLSearchParams(window.location.search);
+            const initialCategory = urlParams.get('category') || '';
+            let initialName = 'Browse';
             
-            // Update active button
-            filterButtons.forEach(btn => btn.classList.remove('active'));
-            document.querySelector('.filter-btn').classList.add('active');
+            if (initialCategory) {
+                const btn = document.querySelector(`.filter-btn[data-category="${initialCategory}"]`);
+                if (btn) {
+                    initialName = btn.dataset.categoryName;
+                }
+            }
+            
+            // Apply filter initially without updating URL history
+            applyCategoryFilter(initialCategory, initialName, false);
+
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const category = this.dataset.category || '';
+                    const categoryName = this.dataset.categoryName || '';
+                    applyCategoryFilter(category, categoryName, true);
+                });
+            });
+        });
+
+        window.addEventListener('popstate', function(event) {
+            const state = event.state;
+            if (state) {
+                applyCategoryFilter(state.category, state.categoryName, false);
+            } else {
+                const urlParams = new URLSearchParams(window.location.search);
+                const category = urlParams.get('category') || '';
+                let categoryName = 'Browse';
+                if (category) {
+                    const btn = document.querySelector(`.filter-btn[data-category="${category}"]`);
+                    if (btn) {
+                        categoryName = btn.dataset.categoryName;
+                    }
+                }
+                applyCategoryFilter(category, categoryName, false);
+            }
+        });
+
+        // Search Form Loader handling
+        const searchForm = document.getElementById('blogSearchForm');
+        if (searchForm) {
+            searchForm.addEventListener('submit', function(e) {
+                const searchInput = this.querySelector('.blog-search-input');
+                if (!searchInput.value.trim()) {
+                    return; // Prevent form submission and loader if input is empty
+                }
+
+                const loader = document.getElementById('search-loader');
+                const btn = document.getElementById('searchSubmitBtn');
+                
+                if (loader) {
+                    loader.style.display = 'flex';
+                }
+                
+                if (btn) {
+                    btn.classList.add('search-pending');
+                    // We don't disable the button completely to ensure form submission continues
+                    // but we change its appearance
+                }
+            });
         }
     </script>
 </body>

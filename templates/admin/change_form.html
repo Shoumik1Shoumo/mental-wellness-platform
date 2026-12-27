@@ -19,34 +19,27 @@
 {% block content_title %}{% endblock %}
 
 {% if not is_popup %}
-{% block breadcrumbs %}
-<div class="breadcrumbs">
-    <a href="{% url 'admin:index' %}">Models</a>
-    <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
-    {% if has_view_permission %}
-        <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
-    {% else %}
-        <span>{{ opts.verbose_name_plural|capfirst }}</span>
-    {% endif %}
-    <span class="breadcrumb-current">{% if add %}{% blocktranslate with name=opts.verbose_name %}Add {{ name }}{% endblocktranslate %}{% else %}{{ original|truncatewords:"18" }}{% endif %}</span>
-</div>
-{% endblock %}
+{% block breadcrumbs %}{% endblock %}
 {% endif %}
 
 {% block content %}
 <section class="admin-page-hero admin-form-hero">
     <div>
         <span class="admin-kicker">{{ opts.app_config.verbose_name }}</span>
-        <h1>{% if add %}Add {{ opts.verbose_name }}{% else %}Edit {{ opts.verbose_name }}{% endif %}</h1>
-        <p>Update this record with clear fields, readable sections, and the same staff permissions your platform already enforces.</p>
+        <h1>{% if add %}{% if opts.model_name == 'user' %}{% if request.GET.role == 'doctor' %}Add Doctor{% elif request.GET.role == 'admin' %}Add Administrator{% else %}Add Patient{% endif %}{% else %}Add {{ opts.verbose_name }}{% endif %}{% elif opts.app_label == 'home' and opts.model_name == 'blogpost' %}Review Blog Post{% else %}Edit {{ opts.verbose_name }}{% endif %}</h1>
+        <p>{% if request.GET.role == 'doctor' %}Add a doctor profile with synchronized specializations and primary focus areas from the recommendation dataset.{% elif opts.model_name == 'user' and add %}Create secure patient, doctor, or admin accounts with the same clean structure used across the care platform.{% elif opts.model_name == 'appointment' %}Schedule and manage appointment records with accurate doctor, patient, status, and payment context.{% elif opts.app_label == 'home' and opts.model_name == 'blogpost' %}Review the doctor-authored article and manage its featured status.{% else %}Update this record with clear fields, readable sections, and the same staff permissions your platform already enforces.{% endif %}</p>
     </div>
     {% block object-tools %}
         {% if change and not is_popup %}
-            <ul class="object-tools">
-                {% block object-tools-items %}
-                    {% change_form_object_tools %}
-                {% endblock %}
-            </ul>
+            {% if opts.app_label == 'home' and opts.model_name == 'blogpost' %}
+                {# Intentionally no object tools for BlogPost moderation page #}
+            {% else %}
+                <ul class="object-tools">
+                    {% block object-tools-items %}
+                        {% change_form_object_tools %}
+                    {% endblock %}
+                </ul>
+            {% endif %}
         {% endif %}
     {% endblock %}
 </section>

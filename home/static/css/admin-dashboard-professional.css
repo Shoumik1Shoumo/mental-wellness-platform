@@ -176,6 +176,26 @@
     gap: 15px;
 }
 
+/* Quick Actions scoped styling based on requirements */
+section.activity-section > .quick-actions > .action-btn {
+    background: linear-gradient(135deg, #08a1f7, #09e0fe) !important;
+    color: white !important;
+    font-weight: 600 !important;
+    border: none !important;
+    box-shadow: 0 4px 15px rgba(8, 161, 247, 0.3) !important;
+}
+
+section.activity-section > .quick-actions > .action-btn i {
+    color: white !important;
+}
+
+section.activity-section > .quick-actions > .action-btn:hover {
+    background: linear-gradient(135deg, #0790dd, #08c8e3) !important;
+    color: white !important;
+    transform: translateY(-3px);
+    box-shadow: 0 8px 25px rgba(8, 161, 247, 0.4) !important;
+}
+
 .action-btn {
     background: linear-gradient(135deg, #08a1f7, #09e0fe);
     color: white;
@@ -234,6 +254,12 @@
 
 .dashboard-section-grid .activity-section {
     margin-bottom: 0;
+}
+
+/* Force Recent Activity full width */
+.activity-section:not(.dashboard-compact-section) {
+    grid-column: 1 / -1;
+    width: 100%;
 }
 
 .dashboard-compact-section {

@@ -4,12 +4,33 @@
 {% if show_save %}<input type="submit" value="{% translate 'Save' %}" class="default admin-save-button" name="_save">{% endif %}
 {% if show_save_as_new %}<input type="submit" value="{% translate 'Save as new' %}" name="_saveasnew">{% endif %}
 {% if show_save_and_add_another %}<input type="submit" value="{% translate 'Save and add another' %}" name="_addanother">{% endif %}
-{% if show_save_and_continue %}<input type="submit" value="{% if can_change %}{% translate 'Save and continue editing' %}{% else %}{% translate 'Save and view' %}{% endif %}" name="_continue">{% endif %}
+{% if show_save_and_continue %}
+    {% if not opts.app_label == 'home' or not opts.model_name == 'blogpost' %}
+        <input type="submit" value="{% if can_change %}{% translate 'Save and continue editing' %}{% else %}{% translate 'Save and view' %}{% endif %}" name="_continue">
+    {% endif %}
+{% endif %}
 {% if show_close %}
     {% url opts|admin_urlname:'changelist' as changelist_url %}
     <a role="button" href="{% add_preserved_filters changelist_url %}" class="closelink">{% translate 'Close' %}</a>
 {% endif %}
 {% if show_delete_link and original %}
+    {% if opts.app_label == 'home' and opts.model_name == 'blogpost' %}
+        {% if original.is_featured %}
+            <button type="submit" 
+                    name="_set_featured" 
+                    value="0" 
+                    class="blog-feature-toggle">
+                Unfeature
+            </button>
+        {% else %}
+            <button type="submit" 
+                    name="_set_featured" 
+                    value="1" 
+                    class="blog-feature-toggle">
+                Feature
+            </button>
+        {% endif %}
+    {% endif %}
     {% url opts|admin_urlname:'delete' original.pk|admin_urlquote as delete_url %}
     <a role="button" href="{% add_preserved_filters delete_url %}" class="deletelink">{% translate "Delete" %}</a>
 {% endif %}

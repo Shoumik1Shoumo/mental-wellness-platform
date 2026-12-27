@@ -137,16 +137,6 @@ For uploaded media in a demo:
 - URL: `/media/`
 - Directory: `/home/yourusername/MindLift/media`
 
-## 8. Daily Task Reminder Scheduled Task
-
-Add a PythonAnywhere scheduled task, for example daily at 7:05 PM Asia/Dhaka:
-
-```bash
-cd /home/yourusername/MindLift && source .venv/bin/activate && python manage.py check_task_reminders
-```
-
-Use `--force` only for manual testing.
-
 ## 9. Consultation Rooms
 
 Video consultations use Jitsi (`meet.jit.si`). No custom WebRTC/WebSocket dependency is required for the consultation room. The room status uses safe backend polling, so WSGI deployment works.
@@ -156,7 +146,7 @@ Current timing rules:
 - Room opens 10 minutes before the appointment.
 - Before scheduled time, patient and doctor enter a waiting room.
 - Doctor starts the video at or after scheduled time.
-- Room expires 30 minutes after scheduled time if not completed.
+- Room expires 60 minutes after scheduled time if not completed.
 - Doctor can explicitly complete the consultation.
 - If the doctor leaves after the session starts and does not rejoin within 3 minutes, the backend marks it completed.
 

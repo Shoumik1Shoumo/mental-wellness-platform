@@ -12,6 +12,8 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 {% endblock %}
 
+{% block content_title %}{% endblock %}
+
 {% block content %}
 <div class="users-management admin-page-polish">
     <header class="page-header">
@@ -23,6 +25,22 @@
                 </h1>
                 <p class="page-description">Review assessment activity, severity distribution, and configured screening questions.</p>
             </div>
+            <style>
+                .users-management .header-top a.btn-primary,
+                .users-management .header-top a.btn-primary:link,
+                .users-management .header-top a.btn-primary:visited {
+                    color: #ffffff;
+                }
+
+                .users-management .header-top a.btn-primary i {
+                    color: inherit;
+                }
+
+                .users-management .header-top a.btn-primary:hover,
+                .users-management .header-top a.btn-primary:focus {
+                    color: #ffffff;
+                }
+            </style>
             <a href="{% url 'assessment_questions_manage' %}" class="btn-primary">
                 <i class="fas fa-plus"></i>
                 Manage Questions
@@ -75,8 +93,31 @@
                     Recent Assessments
                 </h2>
             </div>
+            <style>
+                #assessmentsTable a.action-btn-small.action-btn-primary,
+                #assessmentsTable a.action-btn-small.action-btn-primary:link,
+                #assessmentsTable a.action-btn-small.action-btn-primary:visited {
+                    color: #ffffff !important;
+                    background: linear-gradient(135deg, #08a1f7, #09c9ef);
+                    border: none;
+                    min-width: 76px;
+                    justify-content: center;
+                    white-space: nowrap;
+                }
+
+                #assessmentsTable a.action-btn-small.action-btn-primary i {
+                    color: inherit;
+                }
+
+                #assessmentsTable a.action-btn-small.action-btn-primary:hover,
+                #assessmentsTable a.action-btn-small.action-btn-primary:focus {
+                    color: #ffffff !important;
+                    background: linear-gradient(135deg, #078fdc, #08b9dc);
+                    box-shadow: 0 4px 12px rgba(8, 161, 247, 0.20);
+                }
+            </style>
             <div class="table-wrapper">
-                <table class="users-table searchable-table">
+                <table class="users-table searchable-table" id="assessmentsTable">
                     <thead>
                         <tr>
                             <th>Patient</th>

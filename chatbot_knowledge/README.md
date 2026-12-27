@@ -16,7 +16,7 @@ python manage.py sync_chatbot_knowledge
 For the free local AI model, install Gemini and run:
 
 ```bash
-gemini pull llama3.2:3b
+Use Gemini 3.5 Flash API configuration
 gemini serve
 ```
 
@@ -25,6 +25,6 @@ Then set `.env`:
 ```env
 CHATBOT_AI_ENABLED=True
 CHATBOT_AI_PROVIDER=gemini
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.2:3b
+OPENAI_COMPAT_BASE_URL=https://your-provider-endpoint/v1
+OPENAI_COMPAT_MODEL=gemini-3.5-flash
 ```

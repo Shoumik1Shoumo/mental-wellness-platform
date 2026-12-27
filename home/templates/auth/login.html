@@ -23,6 +23,16 @@
             <p class="login-subtitle">Sign in to your mental wellness journey</p>
         </div>
 
+        <!-- Messages (Django format) -->
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{% if message.tags == 'error' %}error{% else %}{{ message.tags }}{% endif %}">
+                    <i class="fas fa-exclamation-circle"></i>
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
         <form method="post" action="{% url 'login' %}" class="login-form" id="loginForm">
             {% csrf_token %}
             {% if request.GET.next %}
@@ -85,17 +95,6 @@
         </div>
     </div>
 
-    <!-- Messages -->
-    {% if messages %}
-        <div style="position: fixed; top: 20px; right: 20px; z-index: 9999;">
-            {% for message in messages %}
-                <div class="alert alert-{{ message.tags }}" style="margin-bottom: 10px;">
-                    {{ message }}
-                </div>
-            {% endfor %}
-        </div>
-    {% endif %}
-
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const loginForm = document.getElementById('loginForm');
@@ -146,9 +145,12 @@
                 }
                 
                 const alert = document.createElement('div');
-                alert.className = 'alert';
-                alert.textContent = message;
-                loginForm.insertBefore(alert, loginBtn);
+                alert.className = 'alert alert-error';
+                alert.innerHTML = '<i class="fas fa-exclamation-circle"></i> ' + message;
+                
+                // Insert above the form, below header
+                const form = document.getElementById('loginForm');
+                form.parentNode.insertBefore(alert, form);
                 
                 setTimeout(() => {
                     alert.remove();

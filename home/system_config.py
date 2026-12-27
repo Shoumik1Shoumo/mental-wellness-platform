@@ -59,7 +59,7 @@ def get_admin_notification_email(config=None, fallback_user=None):
     return getattr(settings, 'ADMIN_NOTIFICATION_EMAIL', get_default_from_email(config))
 
 
-def send_platform_email(subject, message, recipient_list, html_message=None, fail_silently=True):
+def send_platform_email(subject, message, recipient_list, html_message=None, fail_silently=True, reply_to=None):
     """Send platform email through the active DB config, falling back to settings.py.
 
     Secrets are intentionally never logged. For production, prefer environment-backed
@@ -73,28 +73,28 @@ def send_platform_email(subject, message, recipient_list, html_message=None, fai
     config = get_active_email_config()
     connection_kwargs = get_email_connection_kwargs(config)
     from_email = get_default_from_email(config)
-
+    
+    from django.core.mail import EmailMultiAlternatives
+    
     try:
+        connection = None
         if connection_kwargs:
             connection = get_connection(**connection_kwargs)
-            return send_mail(
-                subject,
-                message,
-                from_email,
-                recipient_list,
-                fail_silently=fail_silently,
-                connection=connection,
-                html_message=html_message,
-            )
-
-        return send_mail(
-            subject,
-            message,
-            from_email,
-            recipient_list,
-            fail_silently=fail_silently,
-            html_message=html_message,
+            
+        email = EmailMultiAlternatives(
+            subject=subject,
+            body=message,
+            from_email=from_email,
+            to=recipient_list,
+            reply_to=reply_to,
+            connection=connection,
         )
+        
+        if html_message:
+            email.attach_alternative(html_message, "text/html")
+            
+        return email.send(fail_silently=fail_silently)
+
     except Exception as exc:
         logger.warning("Platform email failed for subject %r: %s", subject, exc)
         if not fail_silently:
@@ -102,13 +102,14 @@ def send_platform_email(subject, message, recipient_list, html_message=None, fai
         return 0
 
 
-def send_configured_mail(subject, message, recipient_list, fail_silently=False, html_message=None):
+def send_configured_mail(subject, message, recipient_list, fail_silently=False, html_message=None, reply_to=None):
     return send_platform_email(
         subject,
         message,
         recipient_list,
         html_message=html_message,
         fail_silently=fail_silently,
+        reply_to=reply_to
     )
 
 

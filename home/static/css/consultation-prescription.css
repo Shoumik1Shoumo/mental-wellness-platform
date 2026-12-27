@@ -92,13 +92,28 @@
 /* Medications */
 .medication-item {
     display: grid;
-    grid-template-columns: 2fr 1fr 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas:
+        "name dosage remove"
+        "frequency duration remove";
     gap: var(--spacing-sm);
     align-items: center;
     padding: var(--spacing-sm);
     background: var(--bg-light);
     border-radius: var(--border-radius);
     margin-bottom: var(--spacing-sm);
+}
+
+.medication-item .med-name { grid-area: name; }
+.medication-item .med-dosage { grid-area: dosage; }
+.medication-item .med-frequency { grid-area: frequency; }
+.medication-item .med-duration { grid-area: duration; }
+.medication-item .btn-remove { grid-area: remove; }
+
+.medication-item input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 
 .btn-remove {
@@ -254,31 +269,34 @@
 
 /* Selected Tasks Summary */
 .selected-tasks-summary {
-    background: var(--gradient-primary);
-    color: var(--text-white);
+    background: var(--bg-light);
+    color: var(--text-primary);
     padding: var(--spacing-lg);
+    border: 1px solid var(--border-color);
     border-radius: var(--border-radius);
 }
 
 .selected-tasks-summary h5 {
     margin-bottom: var(--spacing-md);
     font-size: var(--font-size-base);
+    color: var(--text-primary);
 }
 
 .selected-task-item {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--bg-white);
+    border: 1px solid var(--border-color);
     border-radius: var(--border-radius);
-    padding: var(--spacing-sm);
+    padding: var(--spacing-md);
     margin-bottom: var(--spacing-sm);
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
 }
 
 .selected-task-item .task-info {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-sm);
+    display: block;
+    flex: 1;
+    min-width: 0;
 }
 
 .selected-task-item .task-info i {
@@ -286,24 +304,46 @@
 }
 
 .selected-task-item .task-info h6 {
-    margin-bottom: 2px;
+    margin-bottom: var(--spacing-xs);
     font-size: var(--font-size-sm);
+    color: var(--text-primary);
+}
+
+.selected-task-item .task-info p {
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+    margin-bottom: var(--spacing-xs);
+}
+
+.selected-task-item .task-meta {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: center;
+}
+
+.selected-task-item .task-category-badge {
+    text-transform: capitalize;
+}
+
+.selected-task-item .task-priority {
+    text-transform: capitalize;
 }
 
 .selected-task-item .task-duration {
     font-size: var(--font-size-xs);
-    opacity: 0.8;
+    color: var(--text-secondary);
 }
 
 .selected-task-item .btn-remove {
-    background: rgba(255, 255, 255, 0.2);
-    color: var(--text-white);
-    width: 20px;
-    height: 20px;
+    background: transparent;
+    color: var(--text-secondary);
+    border: none;
+    cursor: pointer;
 }
 
 .selected-task-item .btn-remove:hover {
-    background: rgba(255, 255, 255, 0.3);
+    color: var(--danger-color);
+    background: transparent;
 }
 
 .no-tasks {

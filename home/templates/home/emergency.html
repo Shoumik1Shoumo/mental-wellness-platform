@@ -35,15 +35,23 @@
     </script>
       <link rel="stylesheet" href="{% static 'css/responsive-compact.css' %}">
     <style>
-      .ai-chat-header h2 {
+      .ai-chat-header {
         position: relative;
+      }
+
+      .ai-chat-header h2 {
         display: flex;
         align-items: center;
         justify-content: center;
         gap: 10px;
+        margin: 0;
       }
 
       .chatbot-maximize-btn {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
         width: 32px;
         height: 32px;
         border: 1px solid rgba(255, 255, 255, 0.7);
@@ -69,6 +77,7 @@
       .chatbot-maximize-btn:focus {
         background: rgba(255, 255, 255, 0.32);
         outline: none;
+        transform: translateY(-50%) scale(1.05) !important;
       }
 
       .chat-message.system,
@@ -89,8 +98,10 @@
         z-index: 9998;
       }
 
+      html.chatbot-is-maximized,
       body.chatbot-is-maximized {
         overflow: hidden;
+        overscroll-behavior: none;
       }
 
       body.chatbot-is-maximized .chatbot-page-dim {
@@ -118,10 +129,14 @@
         height: auto;
         flex: 1;
         min-height: 0;
+        overflow: hidden;
       }
 
       .ai-column.chatbot-maximized .chat-messages {
+        flex: 1;
         min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
       }
 
       .ai-column.chatbot-maximized .chatbot-maximize-btn {
@@ -134,6 +149,11 @@
           width: calc(100vw - 20px);
           height: calc(100vh - 40px);
         }
+      }
+
+      /* Fix flex issue on h2 when button is absolute */
+      .ai-chat-header h2 span {
+        display: inline-block;
       }
     </style>
 </head>
@@ -170,8 +190,8 @@
               <div class="column-header ai-chat-header">
                 <h2>
                   <span>AI Emergency Support</span>
-                  <button type="button" id="chatbotMaximizeBtn" class="chatbot-maximize-btn" aria-label="Maximize chatbot" aria-expanded="false" title="Maximize chatbot">⛶</button>
                 </h2>
+                <button type="button" id="chatbotMaximizeBtn" class="chatbot-maximize-btn" aria-label="Maximize chatbot" aria-expanded="false" title="Maximize chatbot">⛶</button>
               </div>
               
               <div class="chatbot-container">
@@ -500,6 +520,7 @@
         if (!aiColumn || !maximizeButton) return;
 
         aiColumn.classList.toggle('chatbot-maximized', maximized);
+        document.documentElement.classList.toggle('chatbot-is-maximized', maximized);
         document.body.classList.toggle('chatbot-is-maximized', maximized);
         maximizeButton.setAttribute('aria-expanded', maximized ? 'true' : 'false');
         maximizeButton.setAttribute('aria-label', maximized ? 'Minimize chatbot' : 'Maximize chatbot');
@@ -605,24 +626,70 @@
         }
         
         // PRIORITY 1: SUICIDE AND SELF-HARM - Most Critical
-        if (lowerMessage.includes('suicide') || lowerMessage.includes('kill myself') || lowerMessage.includes('end my life') || lowerMessage.includes('want to die') || lowerMessage.includes('suicidal') || lowerMessage.includes('end it all') || lowerMessage.includes('want to suiside') || lowerMessage.includes('suiside') || lowerMessage.includes('daie') || lowerMessage.includes('daing')) {
-          return "I hear you're in incredible pain and thinking about ending your life. This is a mental health emergency, and I want you to know: **Your life matters deeply.** These feelings, while overwhelming right now, are temporary and treatable. Please contact Kaan Pete Roi helpline at **+880 9612-119911** immediately. You don't have to carry this pain alone. I'll stay here with you while you make that call. Your life is worth saving, and help is available right now.";
-        }
+        const isCrisis = lowerMessage.includes('suicide') || lowerMessage.includes('kill myself') || lowerMessage.includes('end my life') || lowerMessage.includes('want to die') || lowerMessage.includes('suicidal') || lowerMessage.includes('end it all') || lowerMessage.includes('want to suiside') || lowerMessage.includes('suiside') || lowerMessage.includes('daie') || lowerMessage.includes('daing') || lowerMessage.includes('hurt myself') || lowerMessage.includes('harm myself') || lowerMessage.includes('self harm') || lowerMessage.includes('self-harm');
         
-        // PRIORITY 2: IMMEDIATE DANGER AND SAFETY CONCERNS
+        // PRIORITY 2: MEDICAL BREATHING RED FLAG
+        const isMedicalBreathing = lowerMessage.includes('can\'t breathe') || lowerMessage.includes('cannot breathe') || lowerMessage.includes('severe chest pain') || lowerMessage.includes('choking') || lowerMessage.includes('severe difficulty breathing') || lowerMessage.includes('severe trouble breathing') || lowerMessage.includes('fainting') || lowerMessage.includes('unable to catch my breath') || lowerMessage.includes('rapidly worsening breathing');
+        
+        const isGenericMedical = lowerMessage.includes('medical emergency') || lowerMessage.includes('need emergency medical help') || lowerMessage.includes('need urgent medical help') || lowerMessage.includes('need immediate medical help') || lowerMessage.includes('emergency medical assistance');
+        
+        const isMedical = isMedicalBreathing || isGenericMedical;
+
+        if (isCrisis && isMedical) {
+            let medResponse = isMedicalBreathing ? 
+                "Severe difficulty breathing can require urgent medical attention. Please seek immediate medical care or go to the nearest emergency department, especially if you have severe chest pain, fainting, choking, or rapidly worsening breathing. Do not rely on breathing exercises in this situation." : 
+                "This may require urgent medical attention. Please seek immediate medical care or go to the nearest emergency department. If possible, ask someone nearby to assist you.";
+            return `I'm deeply concerned about your safety. If you're in immediate danger, please contact Kaan Pete Roi helpline at **+880 9612-119911**. ${medResponse}`;
+        } else if (isMedical) {
+            if (isMedicalBreathing) {
+                return "Severe difficulty breathing can require urgent medical attention. Please seek immediate medical care or go to the nearest emergency department, especially if you have severe chest pain, fainting, choking, or rapidly worsening breathing. Do not rely on breathing exercises in this situation.";
+            } else {
+                return "This may require urgent medical attention. Please seek immediate medical care or go to the nearest emergency department. If possible, ask someone nearby to assist you.";
+            }
+        } else if (isCrisis) {
+            return "I hear you're in incredible pain and thinking about ending your life. This is a mental health emergency, and I want you to know: **Your life matters deeply.** These feelings, while overwhelming right now, are temporary and treatable. Please contact Kaan Pete Roi helpline at **+880 9612-119911** immediately. You don't have to carry this pain alone. I'll stay here with you while you make that call. Your life is worth saving, and help is available right now.";
+        }
+
+        // PRIORITY 3: IMMEDIATE DANGER AND SAFETY CONCERNS
         if (lowerMessage.includes('watching me') || lowerMessage.includes('someone watching') || lowerMessage.includes('followed') || lowerMessage.includes('stalked') || lowerMessage.includes('paranoid') || lowerMessage.includes('scared of someone') || lowerMessage.includes('danger') || lowerMessage.includes('unsafe') || lowerMessage.includes('threat') || lowerMessage.includes('abuse')) {
           return "I'm concerned about your safety. If you feel you're in immediate danger, please contact Kaan Pete Roi helpline right away at **+880 9612-119911**. Your safety is the absolute priority. Can you tell me more about what's making you feel unsafe? Are you currently in a safe location?";
         }
         
-        // PRIORITY 3: SEVERE MENTAL HEALTH CRISES
-        if (lowerMessage.includes('kill me') || lowerMessage.includes('harm me') || lowerMessage.includes('hurt me') || lowerMessage.includes('attack me') || lowerMessage.includes('hide') || lowerMessage.includes('abuse')) {
+        // PRIORITY 4: SEVERE MENTAL HEALTH CRISES
+        if (lowerMessage.includes('attack me') || lowerMessage.includes('hide')) {
           return "I'm deeply concerned about your safety. If you're in immediate danger, please contact Kaan Pete Roi helpline at **+880 9612-119911**. Your wellbeing is my top priority. Please reach out for help right away - you don't have to face this alone.";
         }
         
         // Enhanced conversation flow - more natural like ChatGPT/Gemini
         
         // Greetings with contextual awareness
-        if (lowerMessage.includes('hi') || lowerMessage.includes('hello') || lowerMessage.includes('hey') || lowerMessage.includes('greetings') || lowerMessage.includes('good morning') || lowerMessage.includes('good afternoon') || lowerMessage.includes('good evening')) {
+        function normalizeMessage(msg) {
+            let m = msg.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ' ');
+            m = m.replace(/\s+/g, ' ').trim().toLowerCase();
+            return m.replace(/^[!?.,]+|[!?.,]+$/g, '').trim();
+        }
+        const normMsg = normalizeMessage(userMessage);
+
+        // PRIORITY 5: EXPLICIT BREATHING TOOL INTENT (No AI)
+        const exactBreathingPhrases = [
+            'breathing exercise', 'where is the breathing exercise',
+            'show me the breathing exercise', 'open the breathing exercise',
+            'start breathing exercise', 'start the breathing exercise',
+            'find the breathing exercise', 'where is the breathing section',
+            'breathing tool', 'guided breathing', 'guided breathing exercise'
+        ];
+        if (exactBreathingPhrases.includes(normMsg)) {
+            return "You can use the Breathing Exercise section on this Emergency Support page. Scroll down to the Breathing Exercise section and click “Start Exercise.” It will guide you through slow breathing to help calm your body and mind.";
+        }
+        const actionWords = ['where', 'find', 'show', 'open', 'start', 'use'];
+        const toolNouns = ['breathing exercise', 'breathing tool', 'breathing section'];
+        const hasAction = actionWords.some(word => new RegExp(`\\b${word}\\b`).test(normMsg));
+        const hasNoun = toolNouns.some(noun => normMsg.includes(noun));
+        if (hasAction && hasNoun) {
+             return "You can use the Breathing Exercise section on this Emergency Support page. Scroll down to the Breathing Exercise section and click “Start Exercise.” It will guide you through slow breathing to help calm your body and mind.";
+        }
+
+        if (emergencyResponses.greeting && (normMsg === 'hi' || normMsg === 'hello' || normMsg === 'hey' || normMsg === 'hi there' || normMsg === 'hello there' || normMsg === 'good morning' || normMsg === 'good afternoon' || normMsg === 'good evening')) {
           return emergencyResponses.greeting[Math.floor(Math.random() * emergencyResponses.greeting.length)];
         }
         
@@ -646,33 +713,14 @@
           return "Absolutely! I'm here to help you. Whatever you're going through, you don't have to face it alone. I can provide emotional support, coping strategies, and help you find professional resources. What specific challenge are you facing right now?";
         }
         
-        // PRIORITY 4: SEVERE EMOTIONAL DISTRESS
+        // PRIORITY 6: SEVERE EMOTIONAL DISTRESS
         if (lowerMessage.includes('bad') || lowerMessage.includes('terrible') || lowerMessage.includes('awful') || lowerMessage.includes('horrible') || lowerMessage.includes('miserable') || lowerMessage.includes('unwell') || lowerMessage.includes('not good') || lowerMessage.includes('feeling bad')) {
           return "I'm really sorry to hear you're feeling this way. It takes courage to reach out when you're struggling. Can you tell me more about what's making you feel bad? Sometimes just putting our feelings into words can help us understand them better. I'm here to listen without judgment.";
         }
         
-        // PRIORITY 5: SELF-WORTH AND IDENTITY CRISES
+        // PRIORITY 7: SELF-WORTH AND IDENTITY CRISES
         if (lowerMessage.includes('not good person') || lowerMessage.includes('bad person') || lowerMessage.includes('worthless') || lowerMessage.includes('failure') || lowerMessage.includes('not good enough') || lowerMessage.includes('useless') || lowerMessage.includes('broken')) {
           return "I hear that you're feeling like you're not a good person, and that must be incredibly painful. But I want you to know that your worth isn't determined by your thoughts or feelings about yourself. You're human, and humans make mistakes and have struggles - that doesn't make you bad. What specific experiences or thoughts are making you feel this way?";
-        }
-        
-        // PRIORITY 6: MENTAL HEALTH CONDITIONS
-        if (lowerMessage.includes('anxious') || lowerMessage.includes('anxiety') || lowerMessage.includes('panic') || lowerMessage.includes('worried') || lowerMessage.includes('nervous') || lowerMessage.includes('scared') || lowerMessage.includes('fear')) {
-          return emergencyResponses.anxiety[Math.floor(Math.random() * emergencyResponses.anxiety.length)];
-        }
-        
-        if (lowerMessage.includes('sad') || lowerMessage.includes('depressed') || lowerMessage.includes('depression') || lowerMessage.includes('hopeless') || lowerMessage.includes('empty') || lowerMessage.includes('numb') || lowerMessage.includes('cry') || lowerMessage.includes('crying')) {
-          return emergencyResponses.depression[Math.floor(Math.random() * emergencyResponses.depression.length)];
-        }
-        
-        if (lowerMessage.includes('stress') || lowerMessage.includes('stressed') || lowerMessage.includes('overwhelmed') || lowerMessage.includes('pressure') || lowerMessage.includes('burnout') || lowerMessage.includes('exhausted') || lowerMessage.includes('tired')) {
-          return emergencyResponses.stress[Math.floor(Math.random() * emergencyResponses.stress.length)];
-        }
-        
-        // PRIORITY 7: COPING AND TREATMENT ISSUES
-        if (messageWords.some(word => ['not working', 'still feel', 'same', 'tried', 'used', 'didnt work', 'doesnt work', 'no help', 'still same', 'still anxious', 'still sad', 'still tired', 'nothing helps'].includes(word)) ||
-            (messageWords.includes('still') && (messageWords.includes('feel') || messageWords.includes('anxious') || messageWords.includes('same')))) {
-          return "I hear you've tried different approaches and you're still struggling. That's incredibly frustrating, and I want you to know that doesn't mean you're doing anything wrong. Sometimes we need to try different strategies or combine approaches. Would you like to explore some new coping techniques, or would it be helpful to talk about what specifically isn't working?";
         }
         
         // PRIORITY 8: COMPREHENSIVE TOPIC DETECTION
@@ -695,17 +743,63 @@
           breathing: ['breathe', 'breathing', 'calm', 'relax', 'ground', 'meditate', 'peaceful', 'calm down'],
           location: ['hospital', 'location', 'center', 'visit', 'appointment', 'therapy', 'therapist', 'doctor', 'clinic', 'treatment']
         };
+
+        // PRIORITY 9: MENTAL HEALTH CONDITIONS
+        if (topicKeywords['anxiety'].some(word => messageWords.includes(word))) {
+          let response = emergencyResponses.anxiety[Math.floor(Math.random() * emergencyResponses.anxiety.length)];
+          if (messageWords.some(word => ['breath', 'breathe', 'breathing', 'fast', 'quickly', 'rapid'].includes(word)) || normMsg.includes('breathing gets fast') || normMsg.includes('breathing very quickly')) {
+            const hasFailedPhrases = ['tried breathing', 'tried deep breathing', 'tried the breathing exercise', 'breathing didn\'t help', 'breathing did not help', 'deep breathing doesn\'t help', 'deep breathing does not help', 'breathing exercise is not helping', 'breathing made it worse', 'already tried the breathing exercise'].some(w => normMsg.includes(w));
+            const saysNormal = ['breathing is normal', 'breathing is fine', 'no breathing problem', 'don\'t have a breathing problem', 'breathing isn\'t the problem', 'breathing is not the problem'].some(w => normMsg.includes(w));
+            if (!hasFailedPhrases && !saysNormal && (normMsg.includes('breath') || normMsg.includes('breathe') || normMsg.includes('breathing'))) {
+              response += " You can also use the guided Quick Breathing Exercise available on this page. Scroll down to the Breathing Exercise section and select “Start Exercise” if you would prefer guided pacing.";
+            }
+          }
+          return response;
+        }
+        
+        if (topicKeywords['depression'].some(word => messageWords.includes(word))) {
+          return emergencyResponses.depression[Math.floor(Math.random() * emergencyResponses.depression.length)];
+        }
+        
+        if (topicKeywords['stress'].some(word => messageWords.includes(word))) {
+          let response = emergencyResponses.stress[Math.floor(Math.random() * emergencyResponses.stress.length)];
+          if (messageWords.some(word => ['breath', 'breathe', 'breathing', 'fast', 'quickly', 'rapid'].includes(word)) || normMsg.includes('breathing gets fast') || normMsg.includes('breathing very quickly')) {
+            const hasFailedPhrases = ['tried breathing', 'tried deep breathing', 'tried the breathing exercise', 'breathing didn\'t help', 'breathing did not help', 'deep breathing doesn\'t help', 'deep breathing does not help', 'breathing exercise is not helping', 'breathing made it worse', 'already tried the breathing exercise'].some(w => normMsg.includes(w));
+            const saysNormal = ['breathing is normal', 'breathing is fine', 'no breathing problem', 'don\'t have a breathing problem', 'breathing isn\'t the problem', 'breathing is not the problem'].some(w => normMsg.includes(w));
+            if (!hasFailedPhrases && !saysNormal && (normMsg.includes('breath') || normMsg.includes('breathe') || normMsg.includes('breathing'))) {
+              response += " You can also use the guided Quick Breathing Exercise available on this page. Scroll down to the Breathing Exercise section and select “Start Exercise” if you would prefer guided pacing.";
+            }
+          }
+          return response;
+        }
+        
+        // PRIORITY 10: COPING AND TREATMENT ISSUES
+        if (messageWords.some(word => ['not working', 'still feel', 'same', 'tried', 'used', 'didnt work', 'doesnt work', 'no help', 'still same', 'still anxious', 'still sad', 'still tired', 'nothing helps'].includes(word)) ||
+            (messageWords.includes('still') && (messageWords.includes('feel') || messageWords.includes('anxious') || messageWords.includes('same')))) {
+          return "I hear you've tried different approaches and you're still struggling. That's incredibly frustrating, and I want you to know that doesn't mean you're doing anything wrong. Sometimes we need to try different strategies or combine approaches. Would you like to explore some new coping techniques, or would it be helpful to talk about what specifically isn't working?";
+        }
         
         // Check each topic category
         for (const [topic, keywords] of Object.entries(topicKeywords)) {
           if (messageWords.some(word => keywords.includes(word))) {
             if (emergencyResponses[topic]) {
-              return emergencyResponses[topic][Math.floor(Math.random() * emergencyResponses[topic].length)];
+              let response = emergencyResponses[topic][Math.floor(Math.random() * emergencyResponses[topic].length)];
+              // Add Breathing CTA for normal anxiety/panic/breathing wellness concerns
+              if (['anxiety', 'stress', 'breathing'].includes(topic)) {
+                if (messageWords.some(word => ['breath', 'breathe', 'breathing', 'fast', 'quickly', 'rapid'].includes(word)) || normMsg.includes('breathing gets fast') || normMsg.includes('breathing very quickly')) {
+                    const hasFailedPhrases = ['tried breathing', 'tried deep breathing', 'tried the breathing exercise', 'breathing didn\'t help', 'breathing did not help', 'deep breathing doesn\'t help', 'deep breathing does not help', 'breathing exercise is not helping', 'breathing made it worse', 'already tried the breathing exercise'].some(w => normMsg.includes(w));
+                    const saysNormal = ['breathing is normal', 'breathing is fine', 'no breathing problem', 'don\'t have a breathing problem', 'breathing isn\'t the problem', 'breathing is not the problem'].some(w => normMsg.includes(w));
+                    if (!hasFailedPhrases && !saysNormal && (normMsg.includes('breath') || normMsg.includes('breathe') || normMsg.includes('breathing'))) {
+                      response += " You can also use the guided Quick Breathing Exercise available on this page. Scroll down to the Breathing Exercise section and select “Start Exercise” if you would prefer guided pacing.";
+                    }
+                }
+              }
+              return response;
             }
           }
         }
         
-        // Contextual responses for specific situations
+        // PRIORITY 11: CONTEXTUAL RESPONSES
         if (messageWords.some(word => ['angry', 'mad', 'frustrated', 'irritated'].includes(word))) {
           return "Anger is a valid emotion - it often signals that something important has been violated or that your boundaries have been crossed. Your feelings are justified. What triggered this anger? Sometimes just naming it helps the intensity decrease.";
         }
@@ -850,6 +944,9 @@
         const allButtons = document.querySelectorAll('button, .btn-emergency-call, .btn-primary-emergency, .btn-base, .help-option, .location-link');
         allButtons.forEach(button => {
           button.addEventListener('click', function() {
+            if (this.classList.contains('chatbot-maximize-btn')) {
+                return;
+            }
             // Add a subtle animation
             this.style.transform = 'scale(0.95)';
             setTimeout(() => {

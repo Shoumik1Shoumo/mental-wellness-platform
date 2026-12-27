@@ -12,24 +12,29 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/doctor-blog-management.css' %}">
     <link rel="stylesheet" href="{% static 'css/responsive-compact.css' %}">
+    <style>
+      .button-loader {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid white;
+          border-radius: 50%;
+          border-top-color: transparent;
+          animation: button-loader-spin 0.8s linear infinite;
+          margin-right: 8px;
+          vertical-align: middle;
+      }
+      .btn, .btn-base, .btn-primary, .action-btn, button {
+          text-decoration: none !important;
+      }
+      @keyframes button-loader-spin {
+          to { transform: rotate(360deg); }
+      }
+    </style>
 </head>
 <body>
     <!-- Navigation -->
-    <nav class="navbar">
-        <div class="container">
-            <a href="{% url 'doctor_dashboard' %}" class="navbar-brand"><span class="mindlift-logo">MindLift</span></a>
-            <button class="navbar-toggle" aria-label="Toggle navigation menu">
-                <span class="hamburger"></span>
-            </button>
-            <ul class="navbar-nav" id="navbarNav">
-                <li><a href="{% url 'doctor_dashboard' %}">Dashboard</a></li>
-                <li><a href="{% url 'doctor_appointments' %}">Appointments</a></li>
-                <li><a href="{% url 'doctor_schedule' %}">My Schedule</a></li>
-                <li><a href="{% url 'doctor_blog_management' %}" class="active">My Blogs</a></li>
-                <li><a href="{% url 'logout' %}">Logout</a></li>
-            </ul>
-        </div>
-    </nav>
+    {% include 'includes/doctor_navbar.html' %}
 
     <main class="dashboard-container">
         <div class="dashboard-header">
@@ -86,9 +91,15 @@
                     {% for blog in blogs %}
                     <tr>
                         <td>
-                            <a href="{% url 'blog_detail' blog.slug %}" class="blog-title" target="_blank">
-                                {{ blog.title|truncatechars:50 }}
-                            </a>
+                            {% if blog.status == 'published' %}
+                                <a href="{% url 'blog_detail' blog.slug %}" class="blog-title" target="_blank">
+                                    {{ blog.title|truncatechars:50 }}
+                                </a>
+                            {% else %}
+                                <a href="{% url 'doctor_edit_blog' blog.id %}" class="blog-title">
+                                    {{ blog.title|truncatechars:50 }}
+                                </a>
+                            {% endif %}
                         </td>
                         <td>{{ blog.get_category_display }}</td>
                         <td>
@@ -143,7 +154,7 @@
                     
                     // Add loading state for edit buttons
                     this.classList.add('loading');
-                    this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
+                    this.innerHTML = '<span class="button-loader"></span> Loading...';
                 });
             });
 

@@ -33,6 +33,10 @@
                     <li><a href="{% url 'about' %}" class="active">About Us</a></li>
                     <li><a href="{% url 'logout' %}">Logout</a></li>
                 {% else %}
+                    <li><a href="{% url 'home' %}">Home</a></li>
+                    <li><a href="{% url 'home' %}#find-doctors">Find Doctors</a></li>
+                    <li><a href="{% url 'blogs' %}">Blogs</a></li>
+                    <li><a href="{% url 'about' %}" class="active">About Us</a></li>
                     <li><a href="{% url 'login' %}">Login</a></li>
                     <li><a href="{% url 'register' %}">Register</a></li>
                 {% endif %}
@@ -45,7 +49,7 @@
         <div class="container">
             <div class="hero-content">
                 <h1>About MindLift</h1>
-                <p>Empowering minds through compassionate mental health care, built by students for students.</p>
+                <p>Empowering minds through compassionate mental health care, built to support everyone.</p>
                 <div class="hero-stats">
                     <div class="stat">
                         <h3>24/7</h3>
@@ -111,7 +115,7 @@
         <div class="container">
             <div class="section-header">
                 <h2>Meet Our Team</h2>
-                <p>Dedicated CSE students from Sonargaon University committed to mental wellness.</p>
+                <p>A dedicated team working together to build a smarter digital mental wellness experience.</p>
             </div>
             <div class="team-grid">
                 <div class="team-member">
@@ -122,13 +126,7 @@
                     </div>
                     <div class="member-info">
                         <h3>Shoumik Barua Shoumo</h3>
-                        <p class="member-role">Frontend Developer & UI/UX Designer</p>
-                        <p class="member-department">CSE Department</p>
-                        <div class="member-social">
-                            <a href="#"><i class="fab fa-github"></i></a>
-                            <a href="#"><i class="fab fa-linkedin"></i></a>
-                            <a href="#"><i class="fas fa-envelope"></i></a>
-                        </div>
+                        <p class="member-role">Vision & Strategy</p>
                     </div>
                 </div>
                 
@@ -137,34 +135,10 @@
                         <div class="member-avatar">
                             <i class="fas fa-user"></i>
                         </div>
- </div>
+                    </div>
                     <div class="member-info">
                         <h3>Md. Arif Babu</h3>
-                        <p class="member-role">Lead Developer & Backend Specialist</p>
-                        <p class="member-department">CSE Department</p>
-                        <div class="member-social">
-                            <a href="https://github.com/arifbabu1"><i class="fab fa-github"></i></a>
-                            <a href="www.linkedin.com/in/arif-babu4033"><i class="fab fa-linkedin"></i></a>
-                            <a href="arifbabu4033@gmail.com"><i class="fas fa-envelope"></i></a>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="team-member">
-                    <div class="member-image">
-                        <div class="member-avatar">
-                            <i class="fas fa-user"></i>
-                        </div>
-                    </div>
-                    <div class="member-info">
-                        <h3>Nazmus Sakib Chowdhury</h3>
-                        <p class="member-role">Database Specialist & System Architect</p>
-                        <p class="member-department">CSE Department</p>
-                        <div class="member-social">
-                            <a href="#"><i class="fab fa-github"></i></a>
-                            <a href="#"><i class="fab fa-linkedin"></i></a>
-                            <a href="#"><i class="fas fa-envelope"></i></a>
-                        </div>
+                        <p class="member-role">Operations & Planning</p>
                     </div>
                 </div>
                 
@@ -176,13 +150,19 @@
                     </div>
                     <div class="member-info">
                         <h3>Md. Samir Alam</h3>
-                        <p class="member-role">API Developer & Integration Expert</p>
-                        <p class="member-department">CSE Department</p>
-                        <div class="member-social">
-                            <a href="#"><i class="fab fa-github"></i></a>
-                            <a href="#"><i class="fab fa-linkedin"></i></a>
-                            <a href="#"><i class="fas fa-envelope"></i></a>
+                        <p class="member-role">Technology & Innovation</p>
+                    </div>
+                </div>
+                
+                <div class="team-member">
+                    <div class="member-image">
+                        <div class="member-avatar">
+                            <i class="fas fa-user"></i>
                         </div>
+                    </div>
+                    <div class="member-info">
+                        <h3>Nazmus Sakib Chowdhury</h3>
+                        <p class="member-role">Product & Experience</p>
                     </div>
                 </div>
             </div>
@@ -194,7 +174,7 @@
         <div class="container">
             <div class="section-header">
                 <h2>Our Story</h2>
-                <p>How four CSE students came together to build a mental wellness platform.</p>
+                <p>The journey behind building MindLift as an intelligent mental wellness platform.</p>
             </div>
             <div class="story-content">
                 <div class="story-timeline">
@@ -202,7 +182,7 @@
                         <div class="timeline-date">2024</div>
                         <div class="timeline-content">
                             <h3>The Beginning</h3>
-                            <p>As Computer Science students at Sonargaon University, we recognized the growing need for accessible mental health support among students and young adults. We decided to use our technical skills to make a difference.</p>
+                            <p>We recognized the growing need for accessible mental health support among young adults and professionals. We decided to use our technical skills to make a difference.</p>
                         </div>
                     </div>
                     <div class="timeline-item">
@@ -344,7 +324,7 @@
                         </div>
                         <div class="contact-details">
                             <h3>Location</h3>
-                            <p>Sonargaon University, Dhaka, Bangladesh</p>
+                            <p>Green Road, Panthapath, Dhaka</p>
                         </div>
                     </div>
                 </div>
@@ -371,38 +351,19 @@
     <footer class="footer">
         <div class="container">
             <div class="footer-content">
-                <div class="footer-section">
-                    <h3>MindLift</h3>
-                    <p>Your compassionate partner in mental health care.</p>
-                    <div class="footer-social">
-                        <a href="#"><i class="fab fa-facebook"></i></a>
-                        <a href="#"><i class="fab fa-twitter"></i></a>
-                        <a href="#"><i class="fab fa-instagram"></i></a>
-                        <a href="#"><i class="fab fa-linkedin"></i></a>
-                    </div>
-                </div>
-                <div class="footer-section">
-                    <h3>Quick Links</h3>
-                    <ul>
-                        <li><a href="{% url 'home' %}">Home</a></li>
-                        <li><a href="{% url 'about' %}">About Us</a></li>
-                        <li><a href="{% url 'doctors_list' %}">Find Doctors</a></li>
-                        <li><a href="{% url 'assessment' %}">Take Assessment</a></li>
-                        <li><a href="{% url 'emergency' %}">Emergency Support</a></li>
-                    </ul>
-                </div>
-                <div class="footer-section">
-                    <h3>Legal</h3>
-                    <ul>
-                        <li><a href="#">Privacy Policy</a></li>
-                        <li><a href="#">Terms of Service</a></li>
-                        <li><a href="#">Cookie Policy</a></li>
-                    </ul>
+                <h3 style="margin-bottom: 20px">MindLift</h3>
+                <p style="margin-bottom: 20px">
+                    Your compassionate partner in mental health care
+                </p>
+                <div class="footer-links">
+                    <a href="{% url 'home' %}">Home</a>
+                    <a href="{% url 'home' %}#find-doctors">Find Doctors</a>
+                    <a href="{% url 'blogs' %}">Blogs</a>
+                    <a href="{% url 'about' %}">About Us</a>
                 </div>
             </div>
             <div class="footer-bottom">
-                <p>&copy; 2024 MindLift. All rights reserved.</p>
-                <p>Built with ❤️ by CSE students, Sonargaon University</p>
+                <p>&copy; 2026 MindLift. All rights reserved.</p>
             </div>
         </div>
     </footer>

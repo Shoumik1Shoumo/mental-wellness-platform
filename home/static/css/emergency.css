@@ -76,6 +76,7 @@
     color: var(--white);
     padding: 20px;
     text-align: center;
+    position: relative; /* ensure absolute children are positioned relative to this */
 }
 
 .column-header h2 {
@@ -121,10 +122,15 @@
 }
 
 .chat-message.user {
-    background: var(--light-gray);
-    color: var(--text-dark);
+    width: fit-content;
+    max-width: 75%;
+    background: #0b74c9;
+    color: #ffffff;
     margin-left: auto;
-    text-align: right;
+    margin-right: 0;
+    text-align: left;
+    border-radius: 18px 18px 5px 18px;
+    box-shadow: 0 2px 8px rgba(11, 116, 201, 0.20);
 }
 
 .chat-message.support {
@@ -148,7 +154,7 @@
 .chat-input {
     flex: 1;
     padding: 12px 15px;
-    border: 2px solid var(--border-color);
+    border: 2px solid #d1d5db;
     border-radius: 25px;
     outline: none;
     font-size: 0.9rem;

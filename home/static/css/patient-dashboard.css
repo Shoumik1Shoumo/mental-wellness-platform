@@ -502,6 +502,11 @@
     color: var(--white);
 }
 
+.badge-inactive {
+    background: #6c757d;
+    color: var(--white);
+}
+
 /* Empty States */
 .empty-state {
     text-align: center;
@@ -1083,4 +1088,75 @@
     height: 8px;
     background: var(--primary-color);
     border-radius: 50%;
+}
+
+/* Prescription Details Modal Alignment CSS */
+.prescription-detail-view {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.prescription-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.prescription-meta-row {
+    display: grid;
+    grid-template-columns: 85px minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+}
+
+.prescription-meta-label {
+    font-weight: 700;
+    color: var(--text-dark, inherit);
+}
+
+.prescription-meta-value {
+    min-width: 0;
+}
+
+.prescription-medications {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.prescription-medication-item {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(8, 161, 247, 0.05); /* matching existing subtle background style */
+}
+
+.prescription-medication-name {
+    font-weight: 700;
+    margin-bottom: 3px;
+    color: var(--text-dark, inherit);
+}
+
+.prescription-medication-details {
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: var(--text-light, inherit);
+}
+
+.prescription-section h4 {
+    margin: 0 0 7px;
+    color: var(--text-dark, inherit);
+}
+
+.prescription-instructions p {
+    margin: 0;
+    line-height: 1.6;
+    color: var(--text-dark, inherit);
+}
+
+@media (max-width: 480px) {
+    .prescription-meta-row {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
 }

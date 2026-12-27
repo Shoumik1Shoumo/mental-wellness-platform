@@ -15,21 +15,7 @@
 </head>
 <body>
     <!-- Navigation -->
-    <nav class="navbar">
-        <div class="container">
-            <a href="{% url 'doctor_dashboard' %}" class="navbar-brand"><span class="mindlift-logo">MindLift</span></a>
-            <button class="navbar-toggle" aria-label="Toggle navigation menu">
-                <span class="hamburger"></span>
-            </button>
-            <ul class="navbar-nav" id="navbarNav">
-                <li><a href="{% url 'doctor_dashboard' %}">Dashboard</a></li>
-                <li><a href="{% url 'doctor_appointments' %}">Appointments</a></li>
-                <li><a href="{% url 'doctor_schedule' %}" class="active">My Schedule</a></li>
-                <li><a href="{% url 'doctor_blog_management' %}">My Blogs</a></li>
-                <li><a href="{% url 'logout' %}">Logout</a></li>
-            </ul>
-        </div>
-    </nav>
+    {% include 'includes/doctor_navbar.html' %}
 
     <main class="dashboard-container">
         <div class="dashboard-header">

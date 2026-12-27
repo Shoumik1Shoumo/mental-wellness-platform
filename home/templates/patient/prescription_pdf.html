@@ -179,6 +179,9 @@
                             {% if medication.frequency %}
                                 <p><strong>Frequency:</strong> {{ medication.frequency }}</p>
                             {% endif %}
+                            {% if medication.duration %}
+                                <p><strong>Duration:</strong> {{ medication.duration }}</p>
+                            {% endif %}
                         </div>
                     {% endfor %}
                 {% else %}

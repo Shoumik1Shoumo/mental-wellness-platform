@@ -1,0 +1,52 @@
+.patient-record-followup-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+
+    padding: 12px 22px;
+
+    background: linear-gradient(
+        135deg,
+        var(--primary-color),
+        var(--secondary-color)
+    );
+
+    color: var(--white);
+    border: 1px solid var(--primary-color);
+    border-radius: 10px;
+
+    font-weight: 600;
+    text-decoration: none;
+
+    box-shadow: 0 6px 18px rgba(8, 161, 247, 0.28);
+
+    transition:
+        transform 0.2s ease,
+        box-shadow 0.2s ease,
+        background 0.2s ease;
+}
+
+.patient-record-followup-btn:hover {
+    background: linear-gradient(
+        135deg,
+        var(--secondary-color),
+        var(--primary-color)
+    );
+
+    color: var(--white);
+    text-decoration: none;
+
+    transform: translateY(-2px);
+
+    box-shadow: 0 9px 24px rgba(8, 161, 247, 0.36);
+}
+
+.patient-record-followup-btn:focus-visible {
+    outline: 3px solid rgba(8, 161, 247, 0.25);
+    outline-offset: 3px;
+}
+
+.patient-record-followup-btn i {
+    color: inherit;
+}

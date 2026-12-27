@@ -83,9 +83,12 @@ img {
 
 #header.admin-topbar,
 #header {
-    position: sticky;
+    position: fixed;
     top: 0;
-    z-index: 40;
+    left: 0;
+    right: 0;
+    width: 100%;
+    z-index: 100;
     min-height: 74px;
     padding: 0 24px;
     display: grid;
@@ -332,12 +335,16 @@ div.breadcrumbs span:not(:last-child)::after {
 .main {
     display: flex;
     align-items: stretch;
-    min-height: calc(100vh - 126px);
+    min-height: calc(100vh - 74px);
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 74px; /* Ensure content starts below the fixed header */
 }
 
 .content {
     min-width: 0;
     flex: 1 1 auto;
+    padding-top: 25px; /* Add some extra padding to separate from header */
 }
 
 #content {
@@ -385,6 +392,16 @@ div.breadcrumbs span:not(:last-child)::after {
     background: rgba(255, 255, 255, 0.92);
     border-right: 1px solid var(--admin-border);
     box-shadow: 6px 0 24px rgba(15, 23, 42, 0.025);
+    position: fixed;
+    top: 74px;
+    bottom: 0;
+    overflow-y: auto;
+    z-index: 90;
+}
+
+body:not(.popup) .main:has(#nav-sidebar) .content,
+body:not(.popup) .main:has(#nav-sidebar) .admin-breadcrumb-shell {
+    margin-left: 286px;
 }
 
 #nav-sidebar #nav-filter {
@@ -612,11 +629,19 @@ fieldset.module h2 {
 }
 
 .admin-dashboard-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 340px;
+    display: flex;
+    flex-direction: column;
     gap: 22px;
-    align-items: start;
 }
+.admin-dashboard-layout-bottom {
+    margin-top: 22px;
+    width: 100%;
+}
+
+.admin-activity-panel.full-width {
+    width: 100%;
+}
+
 
 .admin-model-grid {
     display: grid;
@@ -712,6 +737,10 @@ fieldset.module h2 {
     border: 0;
     background: transparent;
     box-shadow: none;
+    width: 100%;
+    margin-top: 22px;
+    margin-right: 0;
+    float: none;
 }
 
 .admin-activity-panel .module {
@@ -720,6 +749,7 @@ fieldset.module h2 {
 
 .admin-activity-panel .actionlist {
     display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
     gap: 10px;
     margin: 0;
     padding: 14px;
@@ -794,7 +824,7 @@ tbody tr:hover {
 }
 
 #changelist {
-    overflow: hidden;
+    overflow: visible;
 }
 
 #changelist .changelist-form-container {
@@ -817,7 +847,7 @@ tbody tr:hover {
 .admin-results-panel {
     grid-column: 1;
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
 }
 
 #toolbar,
@@ -1091,6 +1121,14 @@ input[type="radio"] {
     color: #ffffff;
 }
 
+.submit-row .blog-feature-toggle {
+    margin-left: auto;
+}
+
+.submit-row .blog-feature-toggle + a.deletelink {
+    margin-left: 0;
+}
+
 .submit-row a.closelink,
 .submit-row a.closelink:link,
 .submit-row a.closelink:visited {
@@ -1110,6 +1148,10 @@ ul.errorlist {
     border: 1px solid rgba(220, 38, 38, 0.24);
     background: rgba(220, 38, 38, 0.07);
     color: var(--admin-danger);
+    font-size: 0.85rem;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+    line-height: 1.4;
 }
 
 ul.errorlist {
@@ -1241,6 +1283,12 @@ ul.checkboxselectmultiple label:hover,
 }
 
 .password-strength {
+    display: none; /* Hide by default on login page if it exists here */
+}
+
+/* Ensure it still shows in other contexts if needed, though typically it's for registration/password change */
+.change-form .password-strength,
+.password-change-form .password-strength {
     display: inline-flex;
     margin-top: 8px;
     padding: 5px 8px;
@@ -1282,79 +1330,120 @@ ul.checkboxselectmultiple label:hover,
     justify-items: center;
 }
 
-.wellness-admin-login .main {
+body.wellness-admin-login .main {
     min-height: calc(100vh - 74px);
     display: block;
 }
 
-.wellness-admin-login #content {
+body.wellness-admin-login #content {
     width: 100%;
     max-width: none;
     min-height: calc(100vh - 74px);
     display: grid;
     place-items: center;
     padding: 34px 18px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    margin: 0;
 }
 
-.admin-login-shell {
-    width: min(100%, 460px);
+body.wellness-admin-login .admin-login-shell {
+    width: min(100%, 480px);
+    margin: 0 auto;
 }
 
-.admin-login-card {
-    padding: 28px;
+body.wellness-admin-login .admin-login-card {
+    padding: 40px;
     border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius);
+    border-radius: 16px;
     background: #ffffff;
-    box-shadow: var(--admin-shadow);
+    box-shadow: 0 12px 40px rgba(8, 161, 247, 0.12);
 }
 
-.admin-login-brand {
+body.wellness-admin-login .admin-login-brand {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 14px;
-    margin-bottom: 24px;
+    text-align: center;
+    gap: 16px;
+    margin-bottom: 36px;
 }
 
-.admin-login-brand h1 {
+body.wellness-admin-login .admin-login-brand h1 {
     margin: 0;
     color: var(--admin-text);
-    font-size: 1.28rem;
+    font-size: 1.5rem;
     font-weight: 850;
 }
 
-.admin-login-brand p {
-    margin: 5px 0 0;
+body.wellness-admin-login .admin-login-brand p {
+    margin: 6px 0 0;
     color: var(--admin-muted);
+    font-size: 0.95rem;
 }
 
-.wellness-admin-login #login-form .form-row {
+body.wellness-admin-login #login-form .form-row {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 8px;
+    gap: 6px;
     padding: 0;
-    margin-bottom: 16px;
+    margin-bottom: 20px;
     border: 0;
+    background: transparent;
 }
 
-.wellness-admin-login #login-form input[type="text"],
-.wellness-admin-login #login-form input[type="password"] {
+body.wellness-admin-login #login-form label {
+    font-size: 0.9rem;
+    color: var(--admin-text);
+    font-weight: 700;
+    display: block;
+}
+
+body.wellness-admin-login #login-form input[type="text"],
+body.wellness-admin-login #login-form input[type="password"] {
     width: 100%;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid rgba(8, 161, 247, 0.22);
+    font-size: 1rem;
+    transition: all 0.2s ease;
+    box-sizing: border-box;
 }
 
-.wellness-admin-login .submit-row {
-    margin-top: 18px;
+body.wellness-admin-login #login-form input[type="text"]:focus,
+body.wellness-admin-login #login-form input[type="password"]:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(8, 161, 247, 0.15);
+    outline: none;
+}
+
+body.wellness-admin-login .submit-row {
+    margin-top: 24px;
     padding: 0;
     border: 0;
     box-shadow: none;
+    display: flex;
+    justify-content: center;
+    background: transparent;
 }
 
-.wellness-admin-login .submit-row input {
+body.wellness-admin-login .submit-row input {
     width: 100%;
+    padding: 14px;
+    font-size: 1.05rem;
+    font-weight: 800;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--primary), var(--secondary));
+    color: #ffffff;
+    border: none;
+    cursor: pointer;
 }
 
-.password-reset-link {
+body.wellness-admin-login .password-reset-link {
     margin-top: 4px;
     font-weight: 700;
+    text-align: center;
 }
 
 .users-management,
@@ -1420,29 +1509,7 @@ body.admin-add-user #content h1::after,
 body.admin-add-doctor #content h1::after,
 body.model-appointment.change-form #content h1::after,
 body.model-doctor.change-list #content h1::after {
-    display: block;
-    max-width: 760px;
-    margin-top: 8px;
-    color: var(--admin-muted);
-    font-size: 0.92rem;
-    font-weight: 500;
-    line-height: 1.5;
-}
-
-body.admin-add-user #content h1::after {
-    content: "Create secure patient, doctor, or admin accounts with the same clean structure used across the care platform.";
-}
-
-body.admin-add-doctor #content h1::after {
-    content: "Add a doctor profile with synchronized specializations and primary focus areas from the recommendation dataset.";
-}
-
-body.model-appointment.change-form #content h1::after {
-    content: "Schedule and manage appointment records with accurate doctor, patient, status, and payment context.";
-}
-
-body.model-doctor.change-list #content h1::after {
-    content: "Review doctor profiles, availability, specializations, and primary focus coverage in one operational view.";
+    display: none;
 }
 
 @media (max-width: 1180px) {

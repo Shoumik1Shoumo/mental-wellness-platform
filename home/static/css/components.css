@@ -1,185 +1,60 @@
 /* Component Styles - Reusable UI Components */
 
-/* Consultation Packages Section - Compact Professional Design */
-.packages-section {
+/* Wellness Resources Section - Compact Professional Design */
+.wellness-resources-section {
     padding: 60px 0;
     background: #f8f9fa;
     position: relative;
 }
 
-.packages-section::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, #08a1f7, #09e0fe, transparent);
-    animation: shimmer 4s infinite;
-}
-
-.packages-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 25px;
-    max-width: 1100px;
+.wellness-resources-content {
+    max-width: 900px;
     margin: 0 auto;
-    padding: 0 20px;
-    position: relative;
-    z-index: 1;
-}
-
-.package-card {
-    background: #ffffff;
-    border-radius: 16px;
-    box-shadow: 0 8px 25px rgba(0,0,0,0.08);
-    overflow: hidden;
-    transition: all 0.3s ease;
-    position: relative;
-    border: 1px solid #e9ecef;
-}
-
-.package-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: #08a1f7;
-    transform: scaleX(0);
-    transition: transform 0.3s ease;
-    border-radius: 3px 3px 0 0;
-}
-
-.package-card:hover::before {
-    transform: scaleX(1);
-}
-
-.package-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 12px 35px rgba(0,0,0,0.12);
-}
-
-.package-header {
-    background: #ffffff;
-    padding: 25px 20px;
     text-align: center;
-    position: relative;
-    border-bottom: 1px solid #e9ecef;
 }
 
-.package-icon {
-    width: 60px;
-    height: 60px;
-    background: #08a1f7;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0 auto 15px;
-    font-size: 1.5rem;
-    color: #ffffff;
-    box-shadow: 0 6px 20px rgba(8, 161, 247, 0.3);
-    transition: all 0.3s ease;
-    position: relative;
-}
-
-.package-icon::before {
-    display: none;
-}
-
-.package-card:hover .package-icon {
-    transform: scale(1.05);
-    box-shadow: 0 8px 25px rgba(8, 161, 247, 0.4);
-}
-
-.package-header h3 {
-    font-size: 1.3rem;
-    font-weight: 700;
-    color: #2c3e50;
-    margin-bottom: 12px;
-}
-
-.package-price {
+.wellness-resource-topics {
     display: flex;
     justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 24px;
+}
+
+.wellness-resource-topics a {
+    display: inline-flex;
     align-items: center;
-    margin-bottom: 8px;
-}
-
-.price {
-    font-size: 1.8rem;
-    font-weight: 800;
-    color: #08a1f7;
-    position: relative;
-}
-
-.price::before {
-    content: '';
-    position: absolute;
-    top: -2px;
-    left: -6px;
-    right: -6px;
-    bottom: -2px;
-    background: rgba(8, 161, 247, 0.08);
-    border-radius: 10px;
-    z-index: -1;
-}
-
-.package-description {
-    font-size: 1rem;
-    color: #7f8c8d;
-    line-height: 1.5;
-    text-align: center;
-    margin-bottom: 25px;
-    font-weight: 500;
-}
-
-.package-body {
-    padding: 25px 20px;
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    min-height: 150px;
-}
-
-.package-btn {
-    width: 100%;
-    padding: 12px 25px;
-    font-size: 0.9rem;
+    padding: 9px 16px;
+    border: 1px solid rgba(8, 161, 247, 0.3);
+    border-radius: 999px;
+    text-decoration: none;
     font-weight: 600;
-    border-radius: 10px;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    cursor: not-allowed;
-    opacity: 0.7;
-    transition: all 0.3s ease;
-    position: relative;
-    overflow: hidden;
-    border: 2px solid rgba(8, 161, 247, 0.2);
-    margin-top: auto;
+    color: #2c3e50;
+    background: #ffffff;
+    transition: all 0.2s ease;
 }
 
-.package-btn::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: -100%;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
-    transition: left 0.5s ease;
+.wellness-resource-topics a:hover {
+    background: #08a1f7;
+    color: #ffffff;
+    border-color: #08a1f7;
 }
 
-.package-btn:not(:disabled):hover::before {
-    left: 100%;
+.wellness-resources-all-container {
+    margin-top: 32px;
 }
 
-.package-btn:not(:disabled):hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(8, 161, 247, 0.3);
+.wellness-resources-all {
+    display: inline-block;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #08a1f7;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.wellness-resources-all:hover {
+    color: #09e0fe;
 }
 
 /* Map Card Compact Styles */
@@ -274,140 +149,22 @@
     100% { transform: rotate(360deg); }
 }
 
-/* Responsive Design for Packages */
-@media (max-width: 1200px) {
-    .packages-grid {
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-        gap: 35px;
-    }
-}
-
+/* Responsive Design for Wellness Resources */
 @media (max-width: 992px) {
-    .packages-section {
+    .wellness-resources-section {
         padding: 80px 0;
-    }
-    
-    .packages-grid {
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 30px;
-    }
-    
-    .package-header {
-        padding: 30px 25px;
-    }
-    
-    .package-body {
-        padding: 30px 25px;
-    }
-    
-    .package-icon {
-        width: 70px;
-        height: 70px;
-        font-size: 1.8rem;
-    }
-    
-    .price {
-        font-size: 1.8rem;
-    }
-    
-    .package-header h3 {
-        font-size: 1.4rem;
     }
 }
 
 @media (max-width: 768px) {
-    .packages-section {
+    .wellness-resources-section {
         padding: 60px 0;
-    }
-    
-    .packages-grid {
-        grid-template-columns: 1fr;
-        gap: 25px;
-    }
-    
-    .package-header {
-        padding: 25px 20px;
-    }
-    
-    .package-body {
-        padding: 25px 20px;
-    }
-    
-    .package-icon {
-        width: 60px;
-        height: 60px;
-        font-size: 1.5rem;
-    }
-    
-    .price {
-        font-size: 1.6rem;
-    }
-    
-    .package-header h3 {
-        font-size: 1.3rem;
-    }
-    
-    .map-placeholder {
-        height: 200px;
-    }
-    
-    .map-content {
-        padding: 20px;
     }
 }
 
 @media (max-width: 480px) {
-    .packages-section {
+    .wellness-resources-section {
         padding: 50px 0;
-    }
-    
-    .package-header {
-        padding: 20px 15px;
-    }
-    
-    .package-body {
-        padding: 20px 15px;
-    }
-    
-    .package-icon {
-        width: 50px;
-        height: 50px;
-        font-size: 1.3rem;
-    }
-    
-    .price {
-        font-size: 1.4rem;
-    }
-    
-    .package-header h3 {
-        font-size: 1.2rem;
-    }
-    
-    .package-features li {
-        font-size: 0.9rem;
-        padding: 10px 0;
-    }
-    
-    .map-placeholder {
-        height: 180px;
-    }
-    
-    .map-content {
-        padding: 15px;
-    }
-    
-    .map-icon {
-        width: 50px;
-        height: 50px;
-        font-size: 1.5rem;
-    }
-    
-    .map-content h4 {
-        font-size: 1.2rem;
-    }
-    
-    .location-info {
-        padding: 15px;
     }
 }
 

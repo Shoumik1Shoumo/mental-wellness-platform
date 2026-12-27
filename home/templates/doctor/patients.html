@@ -1,0 +1,177 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/mindlift-logo.css' %}" />
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Patients | MindLift</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/doctor-dashboard.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/mobile-navbar.css' %}" />
+    <link
+      rel="stylesheet"
+      href="{% static 'css/doctor-dashboard-modals.css' %}"
+    />
+    <script src="{% static 'js/mobile-navbar.js' %}" defer></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <link rel="stylesheet" href="{% static 'css/responsive-compact.css' %}" />
+    <style>
+      .patient-card {
+        background: var(--white);
+        border-radius: 15px;
+        padding: 25px;
+        margin-bottom: 20px;
+        border: 2px solid rgba(8, 161, 247, 0.1);
+        transition: all 0.3s ease;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .patient-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 8px 25px rgba(8, 161, 247, 0.12);
+      }
+      .patient-info {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .patient-name {
+        font-size: 1.2rem;
+        font-weight: 600;
+        color: var(--text-dark);
+      }
+      .patient-email {
+        color: var(--text-light);
+        font-size: 0.95rem;
+      }
+      .search-form {
+        display: flex;
+        gap: 15px;
+        margin-bottom: 30px;
+      }
+      .search-input {
+        flex: 1;
+        padding: 12px 20px;
+        border-radius: 25px;
+        border: 2px solid rgba(8, 161, 247, 0.2);
+        font-size: 1rem;
+        transition: all 0.3s ease;
+      }
+      .search-input:focus {
+        outline: none;
+        border-color: var(--primary-color);
+        box-shadow: 0 0 0 3px rgba(8, 161, 247, 0.1);
+      }
+      .search-btn {
+        padding: 12px 30px;
+        border-radius: 25px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Navigation -->
+    {% include 'includes/doctor_navbar.html' %}
+
+    <!-- Dashboard Content -->
+    <main class="dashboard-container">
+      <div class="container">
+        <!-- Dashboard Header -->
+        <section class="dashboard-header">
+          <div class="welcome-section">
+            <div class="welcome-content">
+              <h1><i class="fas fa-users" style="color: var(--primary-color);"></i> My Patients</h1>
+              <p>
+                View your consulted patients and manage follow-up tasks.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Search Section -->
+        <section class="search-section">
+          <form method="get" class="search-form">
+            <input 
+              type="text" 
+              name="q" 
+              value="{{ search }}" 
+              placeholder="🔍 Search patients........"
+              class="search-input"
+            >
+            <button type="submit" class="btn-base btn-primary search-btn">
+              Search
+            </button>
+          </form>
+        </section>
+
+        <!-- Patients List -->
+        <section class="appointments-section">
+          <div class="appointments-group">
+            {% if patients %}
+            <div class="appointments-list">
+              {% for patient in patients %}
+              <div class="patient-card">
+                <div class="patient-info">
+                  <div class="patient-name">
+                    <i class="fas fa-user"></i>
+                    {{ patient.get_full_name|default:patient.username }}
+                  </div>
+                  <div class="patient-email">
+                    <i class="fas fa-envelope"></i>
+                    {{ patient.email }}
+                  </div>
+                </div>
+                <div class="appointment-actions">
+                  <a
+                      href="{% url 'doctor_patient_record' patient.id %}"
+                      class="btn-base btn-sm btn-outline appointment-details-btn"
+                    >
+                      <i class="fas fa-user-md"></i> View Patient
+                    </a>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+              <div class="empty-icon">
+                <i class="fas fa-user-injured"></i>
+              </div>
+              <h3>No consulted patients yet</h3>
+              <p>
+                Patients will appear here after completed consultations.
+              </p>
+            </div>
+            {% endif %}
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <div class="container">
+        <div class="footer-content">
+          <h3>MindLift</h3>
+          <p>Your compassionate partner in mental health care</p>
+        </div>
+        <div class="footer-bottom">
+          <p>&copy; 2026 MindLift. All rights reserved.</p>
+        </div>
+      </div>
+    </footer>
+
+    <script src="{% static 'js/navigation.js' %}"></script>
+    <script src="{% static 'js/section-highlight.js' %}"></script>
+  </body>
+</html>

@@ -1,16 +1,11 @@
 {% extends "admin/base_site.html" %}
 {% load i18n log %}
 
-{% block coltype %}colMS{% endblock %}
+{% block coltype %}colM{% endblock %}
 {% block bodyclass %}{{ block.super }} dashboard wellness-admin-index{% endblock %}
 {% block content_title %}{% endblock %}
 
-{% block breadcrumbs %}
-<div class="breadcrumbs">
-    <a href="{% url 'admin_dashboard' %}">Dashboard</a>
-    <span class="breadcrumb-current">Model Console</span>
-</div>
-{% endblock %}
+{% block breadcrumbs %}{% endblock %}
 
 {% block content %}
 <section class="admin-page-hero admin-dashboard-hero">
@@ -73,8 +68,10 @@
             </div>
         {% endif %}
     </section>
+</div>
 
-    <aside id="content-related" class="admin-activity-panel">
+<div class="admin-dashboard-layout-bottom">
+    <section class="admin-activity-panel full-width" aria-label="Recent admin activity">
         <div class="module" id="recent-actions-module">
             <h2>{% translate 'Recent activity' %}</h2>
             {% get_admin_log 8 as admin_log for_user user %}
@@ -97,6 +94,6 @@
                 </ul>
             {% endif %}
         </div>
-    </aside>
+    </section>
 </div>
 {% endblock %}

@@ -26,6 +26,10 @@ class Command(BaseCommand):
             self._check_gemini(timeout)
             return
 
+        if provider in ('openai_compatible', 'openai-compatible'):
+            self._check_openai_compatible(timeout)
+            return
+
         self.stdout.write(self.style.WARNING('Unsupported chatbot provider configured. RAG and Local fallback will be used.'))
 
     def _check_ollama(self, timeout):
@@ -55,7 +59,7 @@ class Command(BaseCommand):
 
     def _check_gemini(self, timeout):
         api_key = getattr(settings, 'GEMINI_API_KEY', '')
-        model = getattr(settings, 'GEMINI_MODEL', 'gemini-1.5-flash')
+        model = getattr(settings, 'GEMINI_MODEL', 'gemini-3.8-flash')
         if not api_key:
             self.stdout.write(self.style.WARNING('Gemini API key is missing. RAG and Local fallback will be used.'))
             return
@@ -84,3 +88,61 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING('Gemini returned a non-success response. RAG and Local fallback will be used.'))
         except (TimeoutError, error.HTTPError, error.URLError, OSError, ValueError):
             self.stdout.write(self.style.WARNING('Gemini is unavailable or rejected the test request. RAG and Local fallback will be used.'))
+
+    def _check_openai_compatible(self, timeout):
+        from home.rag_chatbot import openai_compatible_chat
+        import os
+
+        base_url = getattr(settings, 'OPENAI_COMPAT_BASE_URL', '').rstrip('/')
+        model = getattr(settings, 'OPENAI_COMPAT_MODEL', 'gemini-3.8-flash')
+        runtime_key = getattr(settings, 'OPENAI_COMPAT_API_KEY', '')
+        
+        # Load from .env directly without exposing it
+        env_path = os.path.join(settings.BASE_DIR, '.env')
+        env_key = ''
+        if os.path.exists(env_path):
+            with open(env_path, 'r', encoding='utf-8') as f:
+                for line in f:
+                    if line.startswith('OPENAI_COMPAT_API_KEY='):
+                        env_key = line.split('=', 1)[1].strip()
+                        break
+        
+        has_key = bool(runtime_key)
+        key_matches = has_key and (runtime_key == env_key)
+        
+        self.stdout.write(self.style.SUCCESS(f'Provider: openai_compatible'))
+        
+        configured_url = base_url
+        if configured_url.endswith('/chat/completions'):
+            endpoint = configured_url
+        else:
+            endpoint = configured_url + '/chat/completions'
+
+        self.stdout.write(self.style.SUCCESS(f'Endpoint: {endpoint}'))
+        self.stdout.write(self.style.SUCCESS(f'Model: {model}'))
+        self.stdout.write(self.style.SUCCESS(f'Runtime API key present: {"yes" if has_key else "no"}'))
+        self.stdout.write(self.style.SUCCESS(f'Runtime API key matches .env: {"true" if key_matches else "false"}'))
+
+        if not has_key or not base_url:
+            self.stdout.write(self.style.WARNING('OpenAI-compatible config is missing. RAG and Local fallback will be used.'))
+            return
+            
+        system_prompt = 'You are a connectivity test.'
+        user_prompt = 'Reply only OK.'
+
+        try:
+            # We use the actual function directly
+            response = openai_compatible_chat(system_prompt, user_prompt, max_output_tokens=150, timeout=timeout, raise_errors=True)
+            if response and response != '"':
+                self.stdout.write(self.style.SUCCESS('OpenAI-compatible connectivity check succeeded.'))
+            else:
+                self.stdout.write(self.style.WARNING('OpenAI-compatible returned empty response. RAG and Local fallback will be used.'))
+        except error.HTTPError as exc:
+            error_body = exc.read().decode('utf-8')[:200] if exc.fp else ''
+            self.stdout.write(self.style.ERROR(f'HTTP {exc.code} {exc.reason}'))
+            if error_body:
+                self.stdout.write(self.style.ERROR(f'Response: {error_body}'))
+            self.stdout.write(self.style.WARNING('OpenAI-compatible returned a non-success response. RAG and Local fallback will be used.'))
+        except Exception as exc:
+            self.stdout.write(self.style.ERROR(f'Error: {str(exc)}'))
+            self.stdout.write(self.style.WARNING('OpenAI-compatible is unavailable or rejected the test request. RAG and Local fallback will be used.'))

@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.contrib.admin.sites import NotRegistered
 from django.utils.html import format_html
+from django.db import transaction
 import re
 from .models import (
     User, Doctor, AssessmentQuestion, PatientAssessment, 
@@ -21,7 +22,27 @@ from .models import (
 )
 from .assessment_core import CORE_ASSESSMENT_WARNING
 from .system_config import get_admin_notification_email, get_email_connection_kwargs
+from .blog_formatting import render_blog_content
 
+admin.site.site_header = 'MindLift Admin'
+admin.site.site_title = 'MindLift Admin'
+admin.site.index_title = 'Model Console'
+admin.site.enable_nav_sidebar = True
+
+# Redirect default admin login to custom dashboard
+class CustomAdminSite(admin.AdminSite):
+    def login(self, request, extra_context=None):
+        response = super().login(request, extra_context)
+        if response.status_code == 302 and getattr(request.user, 'is_authenticated', False):
+            if response.url == '/admin/' or response.url == getattr(self, 'index_path', '/admin/'):
+                from django.shortcuts import redirect
+                return redirect('admin_dashboard')
+        return response
+
+# Replace default AdminSite with custom one while maintaining registry
+site = CustomAdminSite()
+site._registry = admin.site._registry
+admin.site = site
 admin.site.site_header = 'MindLift Admin'
 admin.site.site_title = 'MindLift Admin'
 admin.site.index_title = 'Model Console'
@@ -330,14 +351,144 @@ class DoctorInline(admin.StackedInline):
         return ()
 
 
-class DoctorUserCreationForm(UserCreationForm):
+class BaseCustomUserCreationForm(UserCreationForm):
+    """Base form that improves password validation messages"""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        
+        # Username customization
+        if 'username' in self.fields:
+            self.fields['username'].widget.attrs.update({
+                'placeholder': 'Enter username',
+                'autocomplete': 'new-username'
+            })
+            self.fields['username'].help_text = 'Used for account login. Choose a unique username.'
+            self.fields['username'].error_messages.update({
+                'required': 'Username is required.',
+                'unique': 'This username is already taken. Please choose another one.',
+                'invalid': 'Username can only contain letters, numbers, and @/./+/-/_ characters.'
+            })
+            
+        # Password 1 customization
+        if 'password1' in self.fields:
+            self.fields['password1'].label = 'Password'
+            self.fields['password1'].widget.attrs.update({
+                'placeholder': 'Create password',
+                'autocomplete': 'new-password'
+            })
+            self.fields['password1'].help_text = 'Use at least 8 characters with letters, numbers, and a special character.'
+            
+        # Password 2 customization
+        if 'password2' in self.fields:
+            self.fields['password2'].label = 'Confirm Password'
+            self.fields['password2'].widget.attrs.update({
+                'placeholder': 'Re-enter password',
+                'autocomplete': 'new-password'
+            })
+
+    def clean(self):
+        cleaned_data = super().clean()
+        
+        # Check for password mismatch
+        if 'password_mismatch' in self.errors.get('__all__', []):
+            # The exact string in Django is usually what triggers this, but it might just be in the list
+            pass
+            
+        # If there are password mismatch errors, replace them with our custom message
+        if self._errors and '__all__' in self._errors:
+            error_list = self._errors['__all__']
+            for i, error in enumerate(error_list):
+                if 'match' in str(error).lower():
+                    error_list[i] = "Passwords do not match. Please enter the same password in both fields."
+                    
+        # Apply doctor-specific validation if needed, but ONLY if passwords matched
+        if self._meta.model == User:
+            # We determine if it's the doctor form based on the presence of doctor fields in self.fields
+            if 'specialization' in self.fields:
+                password = self.cleaned_data.get('password1')
+                # Check if there is ANY password mismatch error either in password_mismatch, or match text
+                has_match_error = any("Passwords do not match" in str(e) for e in self.errors.get('__all__', []))
+                if 'password_mismatch' in self.errors.get('__all__', []):
+                    has_match_error = True
+                    
+                if password and not has_match_error:
+                    # Check for at least 1 numeric number
+                    if not re.search(r'\d', password):
+                        self.add_error('password1', ValidationError("Password requirements not met. Password must contain at least 1 numeric number."))
+                    
+                    # Check for at least 1 special character (@, +, -, #, $, %)
+                    if not re.search(r'[@+\-#$%]', password):
+                        self.add_error('password1', ValidationError("Password requirements not met. Add at least one special character (@, #, $, %, etc.)."))
+        
+        return cleaned_data
+
+    def _post_clean(self):
+        super()._post_clean()
+        
+        # Override the password validation errors
+        if self._errors and 'password1' in self._errors:
+            error_list = self._errors['password1']
+            for i, error in enumerate(error_list):
+                error_str = str(error).lower()
+                if 'too short' in error_str or 'at least' in error_str:
+                    error_list[i] = "Password requirements not met. Password must contain at least 8 characters."
+                elif 'too common' in error_str or 'common password' in error_str:
+                    error_list[i] = "Password requirements not met. Please choose a stronger password."
+                elif 'entirely numeric' in error_str or 'only numbers' in error_str:
+                    error_list[i] = "Password requirements not met. Password cannot contain only numbers."
+                elif 'too similar' in error_str or 'personal information' in error_str:
+                    error_list[i] = "Password is too similar to personal information. Please choose a different password."
+                elif 'special character' in error_str or 'symbol' in error_str:
+                    error_list[i] = "Password requirements not met. Add at least one special character (@, #, $, %, etc.)."
+                elif not any(known in error_str for known in ['requirements not met', 'too similar']):
+                    # Catch-all for other password validation errors, unless we already changed it
+                    if not error_list[i].startswith("Password requirements not met"):
+                        error_list[i] = f"Password requirements not met. {error}"
+
+
+class AdminUserCreationForm(BaseCustomUserCreationForm):
+    """Custom form for creating an admin user"""
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = UserCreationForm.Meta.fields + ('email', 'first_name', 'last_name')
+        
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.role = 'admin'
+        user.is_staff = True
+        user.is_superuser = True
+        if commit:
+            user.save()
+        return user
+
+
+class PatientUserCreationForm(BaseCustomUserCreationForm):
+    """Custom form for creating a regular user (patient)"""
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = UserCreationForm.Meta.fields + ('email', 'phone', 'first_name', 'last_name')
+        
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.role = 'patient'
+        if commit:
+            user.save()
+        return user
+
+
+class DoctorUserCreationForm(BaseCustomUserCreationForm):
     """Custom form for creating a doctor user with basic info"""
     
     class Meta(UserCreationForm.Meta):
         model = User
         fields = UserCreationForm.Meta.fields + ('email', 'phone', 'first_name', 'last_name', 'age', 'gender', 'role')
         widgets = {
-            'username': forms.TextInput(attrs={'placeholder': 'Choose a unique username'}),
             'first_name': forms.TextInput(attrs={'placeholder': 'First name'}),
             'last_name': forms.TextInput(attrs={'placeholder': 'Last name'}),
             'email': forms.EmailInput(attrs={'placeholder': 'Email address'}),
@@ -365,8 +516,14 @@ class DoctorUserCreationForm(UserCreationForm):
     consultation_fee = forms.DecimalField(
         max_digits=10, 
         decimal_places=2,
-        required=False,
-        widget=forms.NumberInput(attrs={'placeholder': 'Consultation fee in Taka'})
+        required=True,
+        min_value=1,
+        widget=forms.NumberInput(attrs={'placeholder': 'Consultation fee in Taka'}),
+        error_messages={
+            'required': 'Please enter the consultation fee.',
+            'invalid': 'Please enter a valid consultation fee.',
+            'min_value': 'Consultation fee must be greater than zero.'
+        }
     )
     clinic_name = forms.CharField(
         max_length=255,
@@ -379,8 +536,11 @@ class DoctorUserCreationForm(UserCreationForm):
     )
     license_number = forms.CharField(
         max_length=100,
-        required=False,
-        widget=forms.TextInput(attrs={'placeholder': 'Medical license number (optional)'})
+        required=True,
+        widget=forms.TextInput(attrs={'placeholder': 'Medical license number'}),
+        error_messages={
+            'required': 'Please enter the medical license number.'
+        }
     )
     bio = forms.CharField(
         required=False,
@@ -394,7 +554,10 @@ class DoctorUserCreationForm(UserCreationForm):
         queryset=DoctorPrimaryFocus.objects.filter(is_active=True),
         required=True,
         widget=forms.CheckboxSelectMultiple,
-        label='Primary Focus'
+        label='Primary Focus',
+        error_messages={
+            'required': 'Please select at least one primary focus.'
+        }
     )
     languages = forms.CharField(
         required=False,
@@ -408,10 +571,6 @@ class DoctorUserCreationForm(UserCreationForm):
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        
-        # Add placeholders for password fields
-        self.fields['password1'].widget = forms.PasswordInput(attrs={'placeholder': 'Enter password'})
-        self.fields['password2'].widget = forms.PasswordInput(attrs={'placeholder': 'Confirm password'})
         
         # Set role to doctor and hide it
         self.fields['role'].initial = 'doctor'
@@ -428,45 +587,35 @@ class DoctorUserCreationForm(UserCreationForm):
         ]
         self.fields = {field: self.fields[field] for field in field_order if field in self.fields}
     
-    def clean_password1(self):
-        password = self.cleaned_data.get('password1')
-        if password:
-            # Check for at least 1 numeric number
-            if not re.search(r'\d', password):
-                raise ValidationError("Password must contain at least 1 numeric number.")
-            
-            # Check for at least 1 special character (@, +, -, #, $, %)
-            if not re.search(r'[@+\-#$%]', password):
-                raise ValidationError("Password must contain at least 1 special character (@, +, -, #, $, %).")
-        return password
-    
     def save(self, commit=True):
         user = super().save(commit=False)
         user.role = 'doctor'
         user.is_verified = True  # Auto-verify doctors added by admin
         
-        # Extract doctor data before saving
-        doctor_data = {
-            'qualification': self.cleaned_data.get('qualification'),
-            'years_of_experience': self.cleaned_data.get('years_of_experience'),
-            'consultation_fee': self.cleaned_data.get('consultation_fee'),
-            'clinic_name': self.cleaned_data.get('clinic_name'),
-            'clinic_address': self.cleaned_data.get('clinic_address'),
-            'license_number': self.cleaned_data.get('license_number'),
-            'bio': self.cleaned_data.get('bio', ''),
-            'is_available': self.cleaned_data.get('is_available', True),
-            'availability_schedule': {
-                'focus_areas': self.cleaned_data.get('focus_areas', ''),
-                'languages': self.cleaned_data.get('languages', '')
-            }
-        }
-        
         if commit:
             user.save()
+            
+            # Extract doctor data before saving
+            doctor_data = {
+                'qualification': self.cleaned_data.get('qualification'),
+                'years_of_experience': self.cleaned_data.get('years_of_experience'),
+                'consultation_fee': self.cleaned_data.get('consultation_fee'),
+                'clinic_name': self.cleaned_data.get('clinic_name'),
+                'clinic_address': self.cleaned_data.get('clinic_address'),
+                'license_number': self.cleaned_data.get('license_number'),
+                'bio': self.cleaned_data.get('bio', ''),
+                'is_available': self.cleaned_data.get('is_available', True),
+                'availability_schedule': {
+                    'focus_areas': self.cleaned_data.get('focus_areas', ''),
+                    'languages': self.cleaned_data.get('languages', '')
+                }
+            }
+            
             # Create doctor profile
             doctor = Doctor.objects.create(user=user, **doctor_data)
             doctor.specializations.set(self.cleaned_data.get('specialization'))
             doctor.primary_focuses.set(self.cleaned_data.get('primary_focus'))
+            
         return user
 
 
@@ -493,14 +642,22 @@ class DoctorUserAdmin(BaseUserAdmin):
     def get_form(self, request, obj=None, **kwargs):
         if not obj:
             kwargs['form'] = DoctorUserCreationForm
-        return super().get_form(request, obj, **kwargs)
+        form = super().get_form(request, obj, **kwargs)
+        if not obj:
+            if 'username' in form.base_fields:
+                form.base_fields['username'].widget.attrs['autocomplete'] = 'new-username'
+            if 'password1' in form.base_fields:
+                form.base_fields['password1'].widget.attrs['autocomplete'] = 'new-password'
+            if 'password2' in form.base_fields:
+                form.base_fields['password2'].widget.attrs['autocomplete'] = 'new-password'
+        return form
 
 
 def _doctor_profile_defaults_from_form(form):
     return {
         'qualification': form.cleaned_data.get('qualification'),
         'years_of_experience': form.cleaned_data.get('years_of_experience'),
-        'consultation_fee': form.cleaned_data.get('consultation_fee') or 0,
+        'consultation_fee': form.cleaned_data.get('consultation_fee'),
         'clinic_name': form.cleaned_data.get('clinic_name'),
         'clinic_address': form.cleaned_data.get('clinic_address'),
         'license_number': form.cleaned_data.get('license_number'),
@@ -522,6 +679,12 @@ def _save_doctor_profile_from_form(user, form):
         doctor.save()
     doctor.specializations.set(form.cleaned_data.get('specialization'))
     doctor.primary_focuses.set(form.cleaned_data.get('primary_focus'))
+    
+    # Ensure user has doctor role
+    if user.role != 'doctor':
+        user.role = 'doctor'
+        user.save(update_fields=['role'])
+        
     return doctor
 
 
@@ -543,40 +706,60 @@ class UserAdmin(BaseUserAdmin):
     )
     
     add_fieldsets = (
-        ('Create New User', {
+        ('Create Patient Account', {
             'classes': ('wide',),
-            'fields': ('username', 'first_name', 'last_name', 'email', 'phone', 'age', 'gender', 'password1', 'password2', 'role'),
+            'fields': ('username', 'first_name', 'last_name', 'email', 'phone', 'password1', 'password2'),
         }),
     )
-    
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop('delete_selected', None)
+        return actions
+
     def get_form(self, request, obj=None, **kwargs):
-        # Use the doctor creation form when role is doctor
-        if not obj and request.GET.get('role') == 'doctor':
-            kwargs['form'] = DoctorUserCreationForm
-        return super().get_form(request, obj, **kwargs)
+        # Use the correct creation form based on role
+        if not obj:
+            role = request.GET.get('role')
+            if role == 'doctor':
+                kwargs['form'] = DoctorUserCreationForm
+            elif role == 'admin':
+                kwargs['form'] = AdminUserCreationForm
+            else:
+                kwargs['form'] = PatientUserCreationForm
+        form = super().get_form(request, obj, **kwargs)
+        return form
     
     def get_fieldsets(self, request, obj=None):
-        if not obj and request.GET.get('role') == 'doctor':
-            return (
-                ('Create Doctor Account', {
-                    'fields': (
-                        'username', 'first_name', 'last_name', 'email', 'phone', 'age', 'gender',
-                        'password1', 'password2', 'role',
-                        'specialization', 'primary_focus', 'qualification', 'years_of_experience',
-                        'consultation_fee', 'clinic_name', 'clinic_address',
-                        'license_number', 'bio', 'focus_areas',
-                        'languages', 'is_available'
-                    ),
-                }),
-            )
-        # For regular user creation, show role selection
         if not obj:
-            return (
-                ('Create New User', {
-                    'classes': ('wide',),
-                    'fields': ('username', 'first_name', 'last_name', 'email', 'phone', 'password1', 'password2', 'role'),
-                }),
-            )
+            role = request.GET.get('role')
+            if role == 'doctor':
+                return (
+                    ('Create Doctor Account', {
+                        'fields': (
+                            'username', 'first_name', 'last_name', 'email', 'phone', 'age', 'gender',
+                            'password1', 'password2', 'role',
+                            'specialization', 'primary_focus', 'qualification', 'years_of_experience',
+                            'consultation_fee', 'clinic_name', 'clinic_address',
+                            'license_number', 'bio', 'focus_areas',
+                            'languages', 'is_available'
+                        ),
+                    }),
+                )
+            elif role == 'admin':
+                return (
+                    ('Create Administrator Account', {
+                        'classes': ('wide',),
+                        'fields': ('username', 'first_name', 'last_name', 'email', 'password1', 'password2'),
+                    }),
+                )
+            else:
+                return (
+                    ('Create Patient Account', {
+                        'classes': ('wide',),
+                        'fields': ('username', 'first_name', 'last_name', 'email', 'phone', 'password1', 'password2'),
+                    }),
+                )
         fieldsets = super().get_fieldsets(request, obj)
         if not request.user.is_superuser:
             return (
@@ -587,10 +770,81 @@ class UserAdmin(BaseUserAdmin):
             )
         return fieldsets
 
+    def get_readonly_fields(self, request, obj=None):
+        readonly = list(super().get_readonly_fields(request, obj))
+        if obj is not None:
+            readonly.append('role')
+        return tuple(dict.fromkeys(readonly))
+
     def save_model(self, request, obj, form, change):
+        if not change and getattr(form, 'cleaned_data', {}).get('role') == 'admin' or isinstance(form, AdminUserCreationForm) or getattr(obj, 'role', '') == 'admin':
+            obj.is_staff = True
+            obj.is_superuser = True
+            obj.role = 'admin'
+        
         super().save_model(request, obj, form, change)
         if not change and isinstance(form, DoctorUserCreationForm):
             _save_doctor_profile_from_form(obj, form)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and getattr(obj, 'role', '') == 'admin':
+            admin_count = User.objects.filter(role='admin').count()
+            if admin_count <= 1:
+                return False
+        return super().has_delete_permission(request, obj)
+
+    def delete_model(self, request, obj):
+        if obj.role == 'admin':
+            admin_count = User.objects.filter(role='admin').count()
+            if admin_count <= 1:
+                from django.contrib import messages
+                messages.error(request, "Cannot delete the last administrator.")
+                return
+        super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        # Prevent deleting all admins if it would leave no admins
+        admin_count = User.objects.filter(role='admin').count()
+        selected_admin_count = queryset.filter(role='admin').count()
+        if selected_admin_count > 0:
+            remaining_admins = admin_count - selected_admin_count
+            if remaining_admins < 1:
+                from django.contrib import messages
+                messages.error(request, "At least one administrator account must remain.")
+                return
+        super().delete_queryset(request, queryset)
+
+    def get_deleted_objects(self, objs, request):
+        deleted_objects, model_count, perms_needed, protected = (
+            super().get_deleted_objects(objs, request)
+        )
+
+        allowed_account_cascade_models = {
+            Doctor,
+            Appointment,
+            Payment,
+            Consultation,
+            BookedSlot,
+        }
+
+        allowed_permission_names = {
+            str(model._meta.verbose_name)
+            for model in allowed_account_cascade_models
+        }
+
+        if perms_needed:
+            perms_needed = set(perms_needed) - allowed_permission_names
+
+        return (
+            deleted_objects,
+            model_count,
+            perms_needed,
+            protected,
+        )
+
+    def response_add(self, request, obj, post_url_continue=None):
+        """Keep Django admin users in the Django admin flow"""
+        return super().response_add(request, obj, post_url_continue)
 
     @admin.display(description='Role', ordering='role')
     def role_badge(self, obj):
@@ -632,6 +886,9 @@ class DoctorAdmin(OptimizedAdminMixin, admin.ModelAdmin):
         if obj:  # Editing existing object
             return self.readonly_fields + ('user',)
         return self.readonly_fields
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     def specialization_list(self, obj):
         return obj.specialty
@@ -702,20 +959,20 @@ class ChatbotKnowledgeChunkAdmin(OptimizedAdminMixin, admin.ModelAdmin):
 
 @admin.register(AssessmentQuestion)
 class AssessmentQuestionAdmin(OptimizedAdminMixin, admin.ModelAdmin):
-    list_display = ('question_text', 'bangla_status_badge', 'question_group_badge', 'core_badge', 'category', 'track_number', 'core_order', 'option_count', 'weight_value', 'active_badge', 'created_at')
+    list_display = ('question_text', 'question_group_badge', 'core_badge', 'category', 'track_number', 'core_order', 'option_count', 'weight_value', 'active_badge', 'created_at')
     list_filter = ('is_core', 'is_active', 'required', 'is_required', 'category', 'question_type', 'created_at')
-    search_fields = ('question_text', 'question_text_bn', 'category')
+    search_fields = ('question_text', 'category')
     ordering = ('track_number', 'id')
     
     fieldsets = (
         ('Question Basic Information', {
-            'fields': ('question_text', 'question_text_bn', 'category', 'question_type', 'weight_value', 'track_number', 'is_core', 'core_order')
+            'fields': ('question_text', 'category', 'question_type', 'weight_value', 'track_number', 'is_core', 'core_order')
         }),
         ('Status and Scoring Controls', {
-            'fields': ('required', 'is_required', 'is_active', 'reverse_scoring')
+            'fields': ('required', 'is_required', 'is_active')
         }),
         ('Answer Options and Scores', {
-            'fields': ('option_choices', 'option_choices_bn'),
+            'fields': ('option_choices',),
             'description': 'Store option rows as JSON using option_text, score, and option_order. Standard scoring is Never=0, Rarely=1, Sometimes=2, Often=3, Always=4.'
         }),
     )
@@ -725,10 +982,6 @@ class AssessmentQuestionAdmin(OptimizedAdminMixin, admin.ModelAdmin):
         if obj.track_number <= 7:
             return status_badge('General', 'green')
         return status_badge('Dynamic', 'amber')
-
-    @admin.display(description='Bangla', ordering='question_text_bn')
-    def bangla_status_badge(self, obj):
-        return status_badge('Translated' if obj.question_text_bn else 'Missing', 'green' if obj.question_text_bn else 'amber')
 
     @admin.display(description='Options')
     def option_count(self, obj):
@@ -820,6 +1073,26 @@ class AppointmentAdmin(OptimizedAdminMixin, admin.ModelAdmin):
     
     readonly_fields = ('created_at', 'updated_at')
 
+    def get_readonly_fields(self, request, obj=None):
+        readonly = list(super().get_readonly_fields(request, obj))
+        if obj is not None:
+            readonly.extend([
+                'patient',
+                'doctor',
+                'appointment_date',
+                'status',
+                'consultation_fee',
+                'meeting_id',
+                'meeting_link',
+            ])
+        return tuple(dict.fromkeys(readonly))
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
     @admin.display(description='Status', ordering='status')
     def status_badge(self, obj):
         colors = {
@@ -857,7 +1130,17 @@ class ConsultationAdmin(OptimizedAdminMixin, admin.ModelAdmin):
         }),
     )
     
-    readonly_fields = ('created_at',)
+    readonly_fields = (
+        'appointment', 'room_name', 'status', 'start_time', 'end_time',
+        'doctor_joined_at', 'patient_joined_at', 'started_at', 'completed_at',
+        'expired_at', 'last_activity_at', 'recording_url', 'created_at',
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     @admin.display(description='Status', ordering='status')
     def status_badge(self, obj):
@@ -881,7 +1164,7 @@ class PaymentAdmin(OptimizedAdminMixin, admin.ModelAdmin):
     )
     ordering = ('-created_at',)
     list_select_related = ('appointment__patient', 'appointment__doctor__user', 'patient', 'doctor__user', 'payment_receiver_account')
-    autocomplete_fields = ('appointment', 'patient', 'doctor', 'payment_receiver_account')
+    autocomplete_fields = ('appointment', 'payment_receiver_account')
     date_hierarchy = 'created_at'
     
     fieldsets = (
@@ -902,15 +1185,38 @@ class PaymentAdmin(OptimizedAdminMixin, admin.ModelAdmin):
         }),
     )
     
-    readonly_fields = ('created_at', 'updated_at', 'otp_verified_at', 'receiver_account_snapshot')
+    readonly_fields = ('created_at', 'updated_at', 'otp_verified_at', 'receiver_account_snapshot', 'patient', 'doctor')
     
-    actions = ['calculate_commissions']
+    def get_readonly_fields(self, request, obj=None):
+        readonly = list(super().get_readonly_fields(request, obj))
+        if obj is not None:
+            readonly.append('appointment')
+            readonly.extend([
+                'amount',
+                'status',
+                'transaction_id',
+                'reference_id',
+                'payment_method',
+                'receiving_account',
+                'paid_at',
+                'payment_receiver_account',
+                'receiver_payment_method',
+                'wallet_number_masked',
+                'card_last4',
+                'admin_commission',
+                'doctor_earning',
+                'otp_verified_at',
+                'receiver_account_snapshot',
+                'created_at',
+                'updated_at',
+            ])
+        return tuple(dict.fromkeys(readonly))
     
-    def calculate_commissions(self, request, queryset):
-        for payment in queryset:
-            payment.calculate_commission()
-        self.message_user(request, f"Commissions calculated for {queryset.count()} payments.")
-    calculate_commissions.short_description = "Calculate commissions for selected payments"
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     @admin.display(description='Status', ordering='status')
     def status_badge(self, obj):
@@ -958,18 +1264,20 @@ class BlogPostAdmin(OptimizedAdminMixin, admin.ModelAdmin):
     list_display = ('title', 'author', 'category', 'status_badge', 'is_featured', 'published_at', 'views_count')
     list_filter = ('status', 'category', 'is_featured', 'published_at', 'created_at')
     search_fields = ('title', 'excerpt', 'content', 'author__user__username', 'author__user__email')
-    prepopulated_fields = {'slug': ('title',)}
-    autocomplete_fields = ('author',)
-    readonly_fields = ('created_at', 'updated_at', 'published_at', 'views_count', 'likes_count')
+    readonly_fields = (
+        'author', 'title', 'short_summary', 'formatted_content', 'category',
+        'status', 'read_time', 'created_at', 'updated_at', 'published_at', 'views_count', 'likes_count'
+    )
     list_select_related = ('author__user',)
     ordering = ('-published_at', '-created_at')
     date_hierarchy = 'published_at'
+    actions = ('feature_selected', 'unfeature_selected')
 
     fieldsets = (
         ('Article', {
-            'fields': ('author', 'title', 'slug', 'excerpt', 'content', 'category', 'featured_image'),
+            'fields': ('author', 'title', 'short_summary', 'formatted_content', 'category'),
         }),
-        ('Publishing', {
+        ('Moderation', {
             'fields': ('status', 'is_featured', 'published_at'),
         }),
         ('Metrics', {
@@ -982,10 +1290,63 @@ class BlogPostAdmin(OptimizedAdminMixin, admin.ModelAdmin):
         }),
     )
 
+    @admin.display(description='Short Summary')
+    def short_summary(self, obj):
+        return obj.excerpt
+
+    @admin.display(description='Content')
+    def formatted_content(self, obj):
+        return render_blog_content(obj.content)
+
+    def has_add_permission(self, request):
+        return False
+
+    def changeform_view(self, request, object_id=None, form_url='', extra_context=None):
+        if request.method == 'POST' and '_set_featured' in request.POST and object_id:
+            obj = self.get_object(request, object_id)
+            if obj and self.has_change_permission(request, obj):
+                is_featured = request.POST.get('_set_featured') == '1'
+                if is_featured:
+                    with transaction.atomic():
+                        BlogPost.objects.filter(is_featured=True).exclude(pk=obj.pk).update(is_featured=False)
+                        obj.is_featured = True
+                        obj.save(update_fields=['is_featured'])
+                    self.message_user(request, 'Blog post marked as Featured.', messages.SUCCESS)
+                else:
+                    obj.is_featured = False
+                    obj.save(update_fields=['is_featured'])
+                    self.message_user(request, 'Blog post removed from Featured.', messages.SUCCESS)
+                from django.http import HttpResponseRedirect
+                return HttpResponseRedirect(request.path)
+        return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_model(self, request, obj, form, change):
+        if obj.is_featured:
+            with transaction.atomic():
+                BlogPost.objects.filter(is_featured=True).exclude(pk=obj.pk).update(is_featured=False)
+        super().save_model(request, obj, form, change)
+
     @admin.display(description='Status', ordering='status')
     def status_badge(self, obj):
-        colors = {'published': 'green', 'pending': 'amber', 'draft': 'gray', 'rejected': 'red'}
+        colors = {'published': 'green', 'draft': 'gray'}
         return status_badge(obj.get_status_display(), colors.get(obj.status, 'gray'))
+
+    @admin.action(description='Feature selected blog')
+    def feature_selected(self, request, queryset):
+        if queryset.count() != 1:
+            self.message_user(request, 'Please select exactly one blog to feature.', messages.WARNING)
+            return
+        
+        selected_obj = queryset.first()
+        with transaction.atomic():
+            BlogPost.objects.filter(is_featured=True).exclude(pk=selected_obj.pk).update(is_featured=False)
+            selected_obj.is_featured = True
+            selected_obj.save(update_fields=['is_featured'])
+        self.message_user(request, 'Selected blog marked as Featured.', messages.SUCCESS)
+
+    @admin.action(description='Remove selected blogs from Featured')
+    def unfeature_selected(self, request, queryset):
+        queryset.update(is_featured=False)
 
 
 @admin.register(Notification)
@@ -1054,10 +1415,16 @@ class BookedSlotAdmin(OptimizedAdminMixin, admin.ModelAdmin):
     list_filter = ('appointment_date', 'is_active', 'created_at')
     search_fields = ('doctor__user__username', 'appointment__patient__username')
     autocomplete_fields = ('doctor', 'appointment')
-    readonly_fields = ('created_at',)
+    readonly_fields = ('doctor', 'appointment_date', 'appointment_time', 'appointment', 'is_active', 'created_at')
     list_select_related = ('doctor__user', 'appointment__patient')
     ordering = ('-appointment_date', 'appointment_time')
     date_hierarchy = 'appointment_date'
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(DailyTask)
@@ -1137,6 +1504,9 @@ class TaskCompletionAdmin(OptimizedAdminMixin, admin.ModelAdmin):
     @admin.display(description='Patient')
     def patient_display(self, obj):
         return obj.patient or obj.daily_task.patient
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(DailyTaskReminderLog)

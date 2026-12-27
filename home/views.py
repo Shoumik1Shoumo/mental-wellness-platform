@@ -123,9 +123,10 @@ def _get_user_from_reset_token(uidb64, token):
 
 CONSULTATION_JOIN_STATUSES = {'scheduled', 'confirmed', 'waiting', 'in_progress'}
 CONSULTATION_TERMINAL_STATUSES = {'completed', 'cancelled', 'incomplete', 'expired'}
-CONSULTATION_MAX_JOIN_ATTEMPTS = 3
+# CONSULTATION_MAX_JOIN_ATTEMPTS removed
+
 CONSULTATION_ROOM_OPEN_MINUTES = 10
-CONSULTATION_EXPIRES_AFTER_MINUTES = 30
+CONSULTATION_EXPIRES_AFTER_MINUTES = 60
 DOCTOR_REJOIN_GRACE_MINUTES = 3
 
 
@@ -248,7 +249,25 @@ def _expire_consultation_if_needed(appointment, consultation=None, now=None):
     if consultation and (consultation.started_at or consultation.status == 'in_progress'):
         return False
     current_time = window['now']
-    if consultation and consultation.status not in {'completed', 'cancelled'}:
+    
+    # 3. New rule: Unattended if doctor never started within 1 hour after scheduled time
+    # This block executes if more than 1 hour passed since scheduled time (since window['expired_window'] is true)
+    unattended_threshold = window['scheduled_at'] + timedelta(hours=1)
+    
+    if current_time >= unattended_threshold:
+        never_started = not consultation or (not consultation.started_at and not consultation.doctor_joined_at)
+        if never_started:
+            if consultation and consultation.status not in {'incomplete', 'cancelled'}:
+                consultation.status = 'incomplete'
+                consultation.expired_at = consultation.expired_at or current_time
+                consultation.last_activity_at = current_time
+                consultation.save(update_fields=['status', 'expired_at', 'last_activity_at'])
+            
+            appointment.status = 'incomplete'
+            appointment.save(update_fields=['status', 'updated_at'])
+            return True
+            
+    if consultation and consultation.status not in {'completed', 'cancelled', 'incomplete'}:
         consultation.status = 'expired'
         consultation.expired_at = consultation.expired_at or current_time
         consultation.last_activity_at = current_time
@@ -262,10 +281,20 @@ def _expire_consultation_if_needed(appointment, consultation=None, now=None):
 def _auto_complete_after_doctor_left_if_needed(consultation, now=None):
     if not consultation or consultation.status == 'completed':
         return False
+        
+    now = _appointment_datetime(now or timezone.now())
+    
+    # 1. First safety rule: Max 1 hour Active duration from started_at
+    if consultation.started_at:
+        max_duration_deadline = _appointment_datetime(consultation.started_at) + timedelta(hours=1)
+        if now >= max_duration_deadline:
+            _complete_consultation(consultation, completed_at=max_duration_deadline)
+            return True
+            
+    # 2. Existing safety rule: 3-minute grace period after doctor leaves
     if not consultation.auto_complete_after_doctor_left or not consultation.doctor_left_at:
         return False
 
-    now = _appointment_datetime(now or timezone.now())
     deadline = _appointment_datetime(consultation.doctor_left_at) + timedelta(minutes=DOCTOR_REJOIN_GRACE_MINUTES)
     if now <= deadline:
         return False
@@ -431,8 +460,8 @@ def _appointment_access_state(appointment, now=None):
         join_label = 'Completed'
     elif appointment.status in {'expired', 'incomplete'} or consultation_status in {'expired', 'incomplete'}:
         state = 'expired'
-        message = 'Meeting expired.'
-        join_label = 'Meeting expired'
+        message = 'Consultation Unavailable'
+        join_label = 'Consultation Unavailable'
     elif consultation_started or consultation_status == 'in_progress':
         state = 'live'
         can_join = True
@@ -512,35 +541,41 @@ def _mark_participant_joined(consultation, user, now=None):
     consultation.save(update_fields=list(dict.fromkeys(update_fields)))
 
 
-def _count_consultation_join_attempt(consultation, role, now=None):
+def _count_consultation_join_attempt(consultation, role, now=None, confirmed_join=False):
     now = now or timezone.now()
     role = 'doctor' if role == 'admin' else role
     count_field = 'doctor_join_count' if role == 'doctor' else 'patient_join_count'
     last_joined_field = 'doctor_last_joined_at' if role == 'doctor' else 'patient_last_joined_at'
     joined_field = 'doctor_joined_at' if role == 'doctor' else 'patient_joined_at'
+    
     current_count = getattr(consultation, count_field, 0)
+    update_fields = []
+    
+    if confirmed_join:
+        setattr(consultation, count_field, current_count + 1)
+        setattr(consultation, last_joined_field, now)
+        if not getattr(consultation, joined_field):
+            setattr(consultation, joined_field, now)
+        consultation.last_activity_at = now
+        update_fields.extend([count_field, last_joined_field, joined_field, 'last_activity_at'])
+        
+        if role == 'doctor':
+            consultation.doctor_left_at = None
+            consultation.auto_complete_after_doctor_left = False
+            update_fields.extend(['doctor_left_at', 'auto_complete_after_doctor_left'])
+            
+        if update_fields:
+            consultation.save(update_fields=list(dict.fromkeys(update_fields)))
+            
+        return True, current_count + 1, 999  # 999 indicates unbounded
+        
+    return True, current_count, 999
 
-    if current_count >= CONSULTATION_MAX_JOIN_ATTEMPTS:
-        return False, current_count, 0
-
-    setattr(consultation, count_field, current_count + 1)
-    setattr(consultation, last_joined_field, now)
-    if not getattr(consultation, joined_field):
-        setattr(consultation, joined_field, now)
-    consultation.last_activity_at = now
-
-    update_fields = [count_field, last_joined_field, joined_field, 'last_activity_at']
-    if role == 'doctor':
-        consultation.doctor_left_at = None
-        consultation.auto_complete_after_doctor_left = False
-        update_fields.extend(['doctor_left_at', 'auto_complete_after_doctor_left'])
-    consultation.save(update_fields=list(dict.fromkeys(update_fields)))
-    return True, current_count + 1, CONSULTATION_MAX_JOIN_ATTEMPTS - (current_count + 1)
 
 def _role_redirect_name(user):
     if not getattr(user, 'role', None):
         return 'complete_social_profile'
-    if user.role == 'admin':
+    if getattr(user, 'is_staff', False) or getattr(user, 'is_superuser', False) or user.role == 'admin':
         return 'admin_dashboard'
     if user.role == 'doctor':
         return 'doctor_dashboard'
@@ -616,7 +651,11 @@ from .assessment_i18n import (
     localized_answer_labels,
     normalize_assessment_lang,
 )
-from .assessment_core import ensure_core_assessment_questions, get_active_core_questions
+from .assessment_core import (
+    ensure_core_assessment_questions, 
+    get_active_core_questions,
+    get_additional_assessment_questions,
+)
 from .doctor_config import (
     DEFAULT_PRIMARY_FOCUS,
     DOCTOR_PRIMARY_FOCUS_CHOICES,
@@ -634,6 +673,8 @@ from .rag_chatbot import (
     extract_symptoms_from_history,
     get_chat_history,
     recommend_doctors_for_symptoms,
+    is_medical_breathing_red_flag,
+    medical_breathing_response,
 )
 
 
@@ -807,16 +848,34 @@ def _available_doctors_matching_specializations(specializations, focus_values=No
 
 
 
+from django.db.models import Case, When, Value, IntegerField
+
 def home(request):
 
     """Landing page"""
+    if request.user.is_authenticated:
+        if _profile_needs_completion(request.user):
+            return redirect('complete_social_profile')
+        return redirect(_role_redirect_name(request.user))
 
     try:
+        # Homepage presentation order only; does not affect doctor recommendations.
+        homepage_priority = Case(
+            When(id=4, then=Value(1)),
+            When(id=5, then=Value(2)),
+            When(id=6, then=Value(3)),
+            When(id=2, then=Value(4)),
+            When(id=7, then=Value(5)),
+            default=Value(100),
+            output_field=IntegerField(),
+        )
+
         top_doctors = (
             Doctor.objects.filter(is_available=True, available_online=True)
             .select_related('user')
             .prefetch_related('specializations')
-            .order_by('-availability_score', '-years_of_experience', 'id')[:10]
+            .annotate(homepage_priority=homepage_priority)
+            .order_by('homepage_priority', '-availability_score', '-years_of_experience', 'id')[:10]
         )
     except DatabaseError:
         logger.warning("Homepage top doctors unavailable because database is not ready.")
@@ -878,17 +937,36 @@ def emergency_chat(request):
         request.session.save()
     try:
         return JsonResponse(chatbot_reply(message, user, session_id, request.session.session_key))
-    except Exception:
-        logger.exception('Emergency chatbot failed; returning local fallback response.')
-        language = detect_language(message)
-        response_text = crisis_response(language) if is_crisis_query(message) else safe_fallback_response(message, language)
+    except Exception as exc:
+        logger.exception('Emergency chatbot failed; returning local fallback response. Error: %s', exc)
+        from home.rag_chatbot import is_generic_medical_emergency, generic_medical_response, normalize_chatbot_terms
+        
+        normalized_message = normalize_chatbot_terms(message)
+        language = detect_language(normalized_message)
+        
+        crisis = is_crisis_query(normalized_message)
+        medical_breathing = is_medical_breathing_red_flag(normalized_message)
+        generic_medical = is_generic_medical_emergency(normalized_message)
+        medical = medical_breathing or generic_medical
+        is_emergency = crisis or medical
+        
+        if crisis and medical:
+            medical_resp = medical_breathing_response(language) if medical_breathing else generic_medical_response(language)
+            response_text = f"{crisis_response(language)} {medical_resp}"
+        elif medical:
+            response_text = medical_breathing_response(language) if medical_breathing else generic_medical_response(language)
+        elif crisis:
+            response_text = crisis_response(language)
+        else:
+            response_text = safe_fallback_response(message, language)
+            
         return JsonResponse({
             'response': response_text,
-            'category': 'crisis' if is_crisis_query(message) else 'general_wellness',
+            'category': 'crisis' if is_emergency else 'general_wellness',
             'used_rag': False,
             'session_id': session_id,
             'language': language,
-            'is_emergency': is_crisis_query(message),
+            'is_emergency': is_emergency,
             'doctors': [],
             'fallback': True,
         })
@@ -941,6 +1019,8 @@ def about(request):
 
 
 
+from .blog_search import search_blogs
+
 def blogs(request):
 
     """
@@ -985,84 +1065,64 @@ def blogs(request):
 
     # Get published blogs from database
 
-    published_blogs = BlogPost.objects.filter(status='published').order_by('-published_at')
-
+    published_blogs = BlogPost.objects.filter(status='published', is_hidden=False).order_by('-published_at')
     
-
-    # Get featured blog
-
-    featured_blog = published_blogs.filter(is_featured=True).first()
-
-    if not featured_blog:
-
-        featured_blog = published_blogs.first()
-
+    query = request.GET.get('q', '').strip()
+    is_search = bool(query)
     
-
-    # Get all other blogs for the general section
-
-    all_blogs = published_blogs.exclude(id=featured_blog.id) if featured_blog else published_blogs
+    if is_search:
+        all_blogs_qs = search_blogs(query, published_blogs)
+        featured_blog = None # No featured blog in search mode
+    else:
+        # Normal Mode
+        # Get featured blog
+        featured_blog = published_blogs.filter(is_featured=True).first()
+        all_blogs_qs = published_blogs
 
     
 
     # Get blogs by category
-
     categories = BlogPost.CATEGORY_CHOICES
-
+    
+    # We only want to show categories that have at least 1 published blog
+    active_categories = []
     category_blogs = {}
-
+    
     for cat_key, cat_name in categories:
-
-        category_blogs[cat_key] = published_blogs.filter(category=cat_key)[:3]
+        blogs_in_cat = published_blogs.filter(category=cat_key)
+        count = blogs_in_cat.count()
+        if count > 0:
+            active_categories.append((cat_key, cat_name))
+            category_blogs[cat_key] = {
+                'blogs': blogs_in_cat[:3],
+                'count': count
+            }
 
     
 
     # Check if a specific category is requested (from assessment results)
-
     selected_category = None
-
-    selected_category_blogs = []
-
     selected_category_name = ''
 
-    
-
     # Get category from GET parameter (for direct links)
-
     category_param = request.GET.get('category')
-
-    if category_param and category_param in dict(categories).keys():
-
+    if category_param and category_param in dict(categories).keys() and not is_search:
         selected_category = category_param
-
-        selected_category_blogs = published_blogs.filter(category=selected_category)
-
         selected_category_name = dict(categories).get(selected_category, '')
 
-    
-
     context = {
-
         'user': request.user,
-
         'last_assessment': last_assessment,
-
         'stress_level': stress_level,
-
         'featured_blog': featured_blog,
-
-        'all_blogs': all_blogs,
-
+        'all_blogs': all_blogs_qs,
         'category_blogs': category_blogs,
-
         'categories': categories,
-
+        'active_categories': active_categories,
         'selected_category': selected_category,
-
-        'selected_category_blogs': selected_category_blogs,
-
         'selected_category_name': selected_category_name,
-
+        'search_query': query,
+        'is_search': is_search,
     }
 
     return render(request, 'patient/blogs.html', context)
@@ -1132,22 +1192,40 @@ def register(request):
 
         context = {**_auth_template_context(), 'form_data': form_data}
 
+        if not first_name:
+            messages.error(request, 'First Name is required.')
+            return render(request, 'auth/register.html', context)
+        if not last_name:
+            messages.error(request, 'Last Name is required.')
+            return render(request, 'auth/register.html', context)
         if not username:
             messages.error(request, 'Username is required.')
             return render(request, 'auth/register.html', context)
         if not email:
             messages.error(request, 'Email address is required.')
             return render(request, 'auth/register.html', context)
+        if not phone:
+            messages.error(request, 'Phone number is required.')
+            return render(request, 'auth/register.html', context)
+        if not age_raw:
+            messages.error(request, 'Age is required.')
+            return render(request, 'auth/register.html', context)
+        if not gender:
+            messages.error(request, 'Gender is required.')
+            return render(request, 'auth/register.html', context)
+        if not terms:
+            messages.error(request, 'Please agree to the Terms of Service and Privacy Policy.')
+            return render(request, 'auth/register.html', context)
+        if not password or not confirm_password:
+            messages.error(request, 'Please fill in both password fields.')
+            return render(request, 'auth/register.html', context)
         try:
             validate_email(email)
         except ValidationError:
             messages.error(request, 'Please enter a valid email address.')
             return render(request, 'auth/register.html', context)
-        if not phone or not BANGLADESH_MOBILE_RE.match(_digits_only(phone)):
+        if not BANGLADESH_MOBILE_RE.match(_digits_only(phone)):
             messages.error(request, 'Please enter a valid Bangladesh mobile number, for example 01XXXXXXXXX.')
-            return render(request, 'auth/register.html', context)
-        if not password or not confirm_password:
-            messages.error(request, 'Please fill in both password fields.')
             return render(request, 'auth/register.html', context)
         if password != confirm_password:
             messages.error(request, 'Passwords do not match.')
@@ -1214,8 +1292,11 @@ def register(request):
 
 def login_view(request):
 
-    """User login page"""
+    """User login page (Compatibility route, safely redirects to patient login)"""
+    return redirect('patient_login')
 
+def patient_login_view(request):
+    """Patient login page"""
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
         password = request.POST.get('password')
@@ -1225,20 +1306,72 @@ def login_view(request):
             user = authenticate(request, username=username, password=password)
 
         if user is not None:
+            if getattr(user, 'role', None) != 'patient':
+                messages.error(request, 'Please use the correct portal for your account type.')
+                return redirect('patient_login')
 
             login(request, user)
             next_url = _safe_next_url(request)
             if next_url:
                 return redirect(next_url)
             return redirect(_role_redirect_name(user))
-
         else:
+            messages.error(request, 'Incorrect email or password.')
 
-            messages.error(request, 'Invalid credentials')
+    return render(request, 'auth/patient_login.html', _auth_template_context())
 
-    
 
-    return render(request, 'auth/login.html', _auth_template_context())
+def doctor_login_view(request):
+    """Doctor login page"""
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        password = request.POST.get('password')
+        login_username = _resolve_login_username(username)
+        user = authenticate(request, username=login_username, password=password)
+        if user is None and login_username != username:
+            user = authenticate(request, username=username, password=password)
+
+        if user is not None:
+            if getattr(user, 'role', None) != 'doctor':
+                messages.error(request, 'Please use the correct portal for your account type.')
+                return redirect('doctor_login')
+
+            login(request, user)
+            next_url = _safe_next_url(request)
+            if next_url:
+                return redirect(next_url)
+            return redirect(_role_redirect_name(user))
+        else:
+            messages.error(request, 'Incorrect email or password.')
+
+    return render(request, 'auth/doctor_login.html', _auth_template_context())
+
+
+def admin_login_view(request):
+    """Admin login page"""
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        password = request.POST.get('password')
+        login_username = _resolve_login_username(username)
+        user = authenticate(request, username=login_username, password=password)
+        if user is None and login_username != username:
+            user = authenticate(request, username=username, password=password)
+
+        if user is not None:
+            if not _is_platform_admin(user):
+                messages.error(request, 'Please use the correct portal for your account type.')
+                logout(request)
+                return redirect('admin_login')
+
+            login(request, user)
+            next_url = _safe_next_url(request)
+            if next_url:
+                return redirect(next_url)
+            return redirect(_role_redirect_name(user))
+        else:
+            messages.error(request, 'Incorrect email or password.')
+
+    return render(request, 'auth/admin_login.html', _auth_template_context())
 
 
 def google_oauth_login(request):
@@ -1310,12 +1443,22 @@ def complete_social_profile(request):
 
 
 def logout_view(request):
-
     """User logout"""
-
+    # Save the user's role and admin status before logging them out
+    is_authenticated = request.user.is_authenticated
+    user_role = getattr(request.user, 'role', None) if is_authenticated else None
+    is_admin = _is_platform_admin(request.user) if is_authenticated else False
+    
     logout(request)
-
-    return redirect('home')
+    
+    # Redirect based on the saved role and admin status
+    if user_role == 'doctor':
+        return redirect('/doctor-portal/login/')
+    elif is_admin:
+        return redirect('/admin-portal/login/')
+    else:
+        # Default behavior for patients and others
+        return redirect('home')
 
 
 
@@ -1490,6 +1633,8 @@ def complete_doctor_profile(request, user_id):
 
 
 
+DASHBOARD_APPOINTMENT_LOOKBACK_HOURS = 2
+
 @login_required
 
 def patient_dashboard(request):
@@ -1500,7 +1645,7 @@ def patient_dashboard(request):
 
         return redirect('home')
 
-    
+
 
     recent_assessments = PatientAssessment.objects.filter(
 
@@ -1508,19 +1653,18 @@ def patient_dashboard(request):
 
     ).order_by('-created_at')[:5]
 
-    
-
-    upcoming_appointments = _annotate_consultation_access(Appointment.objects.filter(
-
+    all_upcoming_appointments = list(_annotate_consultation_access(Appointment.objects.filter(
         patient=request.user,
+        appointment_date__gte=timezone.now() - timedelta(hours=DASHBOARD_APPOINTMENT_LOOKBACK_HOURS)
+    ).order_by('appointment_date')))
 
-        appointment_date__gte=timezone.now() - timedelta(hours=2),
-
-        status__in=['scheduled', 'confirmed', 'waiting', 'in_progress']
-
-    ).order_by('appointment_date')[:5])
-
-    
+    upcoming_appointments = []
+    for app in all_upcoming_appointments:
+        pres_status = get_presentation_status(app)
+        if pres_status in ['Upcoming', 'Active']:
+            app.presentation_status = pres_status
+            upcoming_appointments.append(app)
+    upcoming_appointments = upcoming_appointments[:5]
 
     active_today_tasks = get_today_task_items(request.user)
 
@@ -1642,8 +1786,15 @@ def send_message(request):
 
 
 
-@login_required
+def _get_doctor_completed_appointments(doctor):
+    return Appointment.objects.filter(
+        doctor=doctor,
+        patient__role='patient',
+        status='completed',
+    )
 
+
+@login_required
 def analytics(request):
 
     """API endpoint for doctor analytics"""
@@ -1659,31 +1810,36 @@ def analytics(request):
         doctor = request.user.doctor_profile
 
         
-
-        # Get all appointments for this doctor
-
-        appointments = Appointment.objects.filter(doctor=doctor)
-
-        
+        completed_appointments = _get_doctor_completed_appointments(doctor)
 
         # Calculate metrics
+        total_patients = (
+            completed_appointments
+            .values('patient_id')
+            .distinct()
+            .count()
+        )
 
-        total_patients = appointments.values('patient').distinct().count()
-
-        completed_sessions = appointments.filter(status='completed').count()
+        completed_sessions = completed_appointments.count()
 
         
 
         # Calculate total earnings
 
-        total_earnings = 0
+        from django.db.models import Sum
+        from decimal import Decimal
 
-        for payment in Payment.objects.filter(appointment__doctor=doctor, status='completed'):
-
-            total_earnings += payment.doctor_earning or 0
-
+        total_earnings = (
+            Payment.objects.filter(
+                appointment__doctor=doctor,
+                appointment__patient__role='patient',
+                status='completed',
+            )
+            .aggregate(total=Sum('doctor_earning'))
+            ['total']
+            or Decimal('0')
+        )
         
-
         data = {
 
             'total_patients': total_patients,
@@ -1722,7 +1878,7 @@ def appointment_details(request, appointment_id):
 
     try:
 
-        appointment = get_object_or_404(Appointment, id=appointment_id, doctor__user=request.user)
+        appointment = get_object_or_404(Appointment, id=appointment_id, doctor__user=request.user, patient__role='patient')
 
         
 
@@ -1736,7 +1892,7 @@ def appointment_details(request, appointment_id):
 
             'status': appointment.get_status_display(),
 
-            'consultation_type': 'Video Consultation',
+            'consultation_type': 'Online Consultation',
 
             'fee': str(appointment.consultation_fee) if appointment.consultation_fee else 'Not Set',
 
@@ -1787,49 +1943,33 @@ def doctor_dashboard(request):
     
 
     # Django automatically uses the timezone from settings.py (Asia/Dhaka)
-
     now = timezone.now()
-
     today = now.date()
-
+    tomorrow = today + timedelta(days=1)
     
+    cutoff = now - timedelta(hours=DASHBOARD_APPOINTMENT_LOOKBACK_HOURS)
 
-    # Filter today's appointments using Django's timezone-aware date filtering
-
-    today_appointments = _annotate_consultation_access(Appointment.objects.filter(
-
+    # Consolidate future appointments into a single "Upcoming Consultations"  
+    # Include a short recent window so shared presentation logic
+    # can retain valid Active consultations.
+    all_upcoming_consultations = list(_annotate_consultation_access(Appointment.objects.filter(
         doctor=doctor,
+        appointment_date__gte=cutoff,
+        patient__role='patient'
+    ).select_related('patient').order_by('appointment_date')))
 
-        appointment_date__date=today,
-
-        status__in=['scheduled', 'confirmed', 'waiting', 'in_progress']
-
-    ).select_related('patient').order_by('appointment_date'))
-
-    
-
-    upcoming_appointments = _annotate_consultation_access(Appointment.objects.filter(
-
-        doctor=doctor,
-
-        appointment_date__gt=now,
-
-        status__in=['scheduled', 'confirmed', 'waiting', 'in_progress']
-
-    ).select_related('patient').order_by('appointment_date')[:10])
-
-    
+    upcoming_consultations = []
+    for app in all_upcoming_consultations:
+        pres_status = get_presentation_status(app)
+        if pres_status in ['Upcoming', 'Active']:
+            app.presentation_status = pres_status
+            upcoming_consultations.append(app)
 
     context = {
-
         'doctor': doctor,
-
-        'today_appointments': today_appointments,
-
-        'upcoming_appointments': upcoming_appointments,
-
-        'today_date': today.strftime('%B %d, %Y'),
-
+        'upcoming_consultations': upcoming_consultations,
+        'today_date': today,
+        'tomorrow_date': tomorrow,
     }
 
     return render(request, 'doctor/dashboard.html', context)
@@ -1839,6 +1979,208 @@ def doctor_dashboard(request):
 
 
 @login_required
+
+
+@login_required
+def doctor_patients(request):
+    """Allow doctors to view patients and manage wellness tasks."""
+    if request.user.role != 'doctor':
+        return redirect('home')
+
+    try:
+        doctor = request.user.doctor_profile
+    except Doctor.DoesNotExist:
+        return redirect('complete_doctor_profile', user_id=request.user.id)
+
+    # Only show patients who have had a completed appointment with this doctor
+    completed_patient_ids = (
+        _get_doctor_completed_appointments(doctor)
+        .values_list('patient_id', flat=True)
+    )
+
+    patients = User.objects.filter(
+        role='patient',
+        id__in=completed_patient_ids,
+    ).distinct().order_by('first_name', 'username')
+    
+    search = request.GET.get('q', '').strip()
+    if search:
+        patients = patients.filter(
+            Q(first_name__icontains=search) |
+            Q(last_name__icontains=search) |
+            Q(username__icontains=search) |
+            Q(email__icontains=search)
+        )
+
+    return render(request, 'doctor/patients.html', {
+        'doctor': doctor,
+        'patients': patients,
+        'search': search,
+    })
+
+
+@login_required
+def doctor_patient_record(request, patient_id):
+    """View patient care record including history and stats."""
+    if request.user.role != 'doctor':
+        return redirect('home')
+
+    doctor = request.user.doctor_profile
+    patient = get_object_or_404(User, id=patient_id, role='patient')
+
+    # Authorize: ensure the doctor has had a completed appointment with this patient
+    has_consulted = Appointment.objects.filter(
+        doctor=doctor,
+        patient=patient,
+        status='completed'
+    ).exists()
+
+    if not has_consulted:
+        messages.error(request, 'You do not have permission to view this patient\'s record.')
+        return redirect('doctor_patients')
+
+    # Query history scoped to this doctor and patient
+    import json
+    from django.utils import timezone
+
+    completed_appointments = Appointment.objects.filter(
+        doctor=doctor, 
+        patient=patient, 
+        status='completed'
+    ).order_by('-appointment_date')
+    
+    # Safely parse consultation notes for display
+    for apt in completed_appointments:
+        apt.parsed_notes = None
+        if hasattr(apt, 'consultation') and apt.consultation and apt.consultation.notes:
+            notes_str = apt.consultation.notes
+            try:
+                parsed_data = json.loads(notes_str)
+                apt.parsed_notes = {
+                    'is_json': True,
+                    'data': parsed_data
+                }
+            except (json.JSONDecodeError, TypeError):
+                apt.parsed_notes = {
+                    'is_json': False,
+                    'data': notes_str
+                }
+    
+    last_consultation = completed_appointments.first()
+    completed_consultations_count = completed_appointments.count()
+
+    prescriptions = Prescription.objects.filter(
+        doctor=doctor, 
+        patient=patient
+    ).order_by('-created_at')
+
+    tasks = DailyTask.objects.filter(
+        doctor=doctor, 
+        patient=patient
+    ).order_by('-created_at')
+    
+    active_tasks_count = 0
+    today = timezone.localdate()
+    
+    for task in tasks:
+        # Calculate accurate display status without modifying DB
+        if task.is_completed:
+            task.display_status = 'completed'
+        elif task.is_active and task.start_date and task.end_date and task.start_date <= today <= task.end_date:
+            task.display_status = 'active'
+            active_tasks_count += 1
+        else:
+            task.display_status = 'ended'
+            
+        # Accurately count only completed check-ins
+        task.completed_checkins = task.completions.filter(is_completed=True).count()
+    
+    # Render view
+    return render(request, 'doctor/patient_record.html', {
+        'doctor': doctor,
+        'patient': patient,
+        'completed_consultations_count': completed_consultations_count,
+        'active_tasks_count': active_tasks_count,
+        'last_consultation': last_consultation,
+        'appointments': completed_appointments,
+        'prescriptions': prescriptions,
+        'tasks': tasks,
+    })
+
+
+@login_required
+def assign_patient_task(request, patient_id):
+    """Assign a wellness task directly from doctor patient management."""
+    if request.user.role != 'doctor':
+        return redirect('home')
+
+    doctor = request.user.doctor_profile
+    patient = get_object_or_404(User, id=patient_id, role='patient')
+    
+    # Authorize: ensure the doctor has had a completed appointment with this patient
+    has_consulted = Appointment.objects.filter(
+        doctor=doctor,
+        patient=patient,
+        status='completed'
+    ).exists()
+    
+    if not has_consulted:
+        messages.error(request, 'You do not have permission to assign tasks to this patient.')
+        return redirect('doctor_patients')
+
+    if request.method == 'POST':
+        title = request.POST.get('title', '').strip()
+        description = request.POST.get('description', '').strip()
+        category = request.POST.get('category', 'mental')
+        priority = request.POST.get('priority', 'medium')
+        
+        # Validation
+        if not title or not description:
+            messages.error(request, 'Task title and instructions are required.')
+            return render(request, 'doctor/assign_task.html', {'doctor': doctor, 'patient': patient})
+            
+        valid_categories = ['mental', 'physical', 'diet', 'medical', 'lifestyle']
+        if category not in valid_categories:
+            category = 'mental'
+            
+        valid_priorities = ['low', 'medium', 'high']
+        if priority not in valid_priorities:
+            priority = 'medium'
+            
+        try:
+            duration = int(request.POST.get('duration_days') or 7)
+            if duration < 1:
+                duration = 1
+            elif duration > 60:
+                duration = 60
+        except ValueError:
+            duration = 7
+            
+        start = timezone.localdate()
+        source = request.POST.get('source', 'custom')
+        if source not in ['template', 'custom']:
+            source = 'custom'
+        
+        task = DailyTask.objects.create(
+            patient=patient,
+            doctor=doctor,
+            title=title,
+            description=description,
+            category=category,
+            source=source,
+            start_date=start,
+            end_date=start + timedelta(days=duration-1),
+            duration_days=duration,
+            priority=priority,
+            frequency='daily',
+            recurring_days=[0,1,2,3,4,5,6],
+        )
+        
+        messages.success(request, 'Follow-up task assigned successfully.')
+        return redirect('doctor_patient_record', patient_id=patient.id)
+
+    return render(request, 'doctor/assign_task.html', {'doctor': doctor, 'patient': patient})
+
 
 def admin_dashboard(request):
 
@@ -1854,7 +2196,7 @@ def admin_dashboard(request):
 
     total_patients = User.objects.filter(role='patient').count()
 
-    total_doctors = User.objects.filter(role='doctor').count()
+    total_doctors = Doctor.objects.count()
 
     total_appointments = Appointment.objects.count()
 
@@ -1908,12 +2250,15 @@ def assessment(request):
         logger.exception('Unable to repair core assessment questions before rendering assessment.')
         repair_failed = True
 
-    questions = get_active_core_questions() if not repair_failed else []
+    scored_questions = get_active_core_questions() if not repair_failed else []
+    additional_questions = get_additional_assessment_questions()
+    
+    display_questions = scored_questions + additional_questions
+    
     assessment_setup_error = (
         repair_failed
         or
-        len(questions) < 7
-        or [question.core_order for question in questions] != list(range(1, 8))
+        len(scored_questions) < 10
     )
 
     def _localized_options(question):
@@ -1934,7 +2279,7 @@ def assessment(request):
             return STANDARD_OPTION_CHOICES_BN
         return question.option_choices or STANDARD_OPTION_CHOICES
 
-    for question in questions:
+    for question in display_questions:
         localized_text = question.get_question_text(assessment_lang)
         if assessment_lang == 'bn' and question.track_number <= 7 and not question.question_text_bn:
             localized_text = get_general_question_text(question.track_number, 'bn') or question.question_text
@@ -1947,7 +2292,7 @@ def assessment(request):
                 request,
                 'মূল্যায়ন সেটআপ অসম্পূর্ণ। অনুগ্রহ করে একজন প্রশাসকের সাথে যোগাযোগ করুন এবং ৭টি মূল প্রশ্ন কনফিগার করুন।'
                 if assessment_lang == 'bn'
-                else 'Assessment setup is incomplete. Please contact an administrator to configure all 7 core questions.',
+                else 'Assessment setup is incomplete. Please contact an administrator to configure all 10 assessment questions.',
             )
             return redirect('assessment')
 
@@ -1958,12 +2303,36 @@ def assessment(request):
 
         
 
-        for question in questions:
+        for question in scored_questions:
+            raw_answer = request.POST.get(f'question_{question.id}')
+            if raw_answer is None or str(raw_answer).strip() == '':
+                messages.error(
+                    request,
+                    'অনুগ্রহ করে মূল্যায়ন জমা দেওয়ার আগে সমস্ত মূল প্রশ্নের উত্তর দিন।'
+                    if assessment_lang == 'bn'
+                    else 'Please answer all required assessment questions before submitting.',
+                )
+                return redirect('assessment')
+            try:
+                from decimal import Decimal, InvalidOperation
+                val = Decimal(str(raw_answer).strip())
+                if not val.is_finite() or val != val.to_integral_value():
+                    raise ValueError
+                answer_value = int(val)
+            except (InvalidOperation, TypeError, ValueError):
+                messages.error(
+                    request,
+                    'অনুগ্রহ করে প্রতিটি প্রয়োজনীয় প্রশ্নের জন্য একটি সঠিক উত্তর নির্বাচন করুন।'
+                    if assessment_lang == 'bn'
+                    else 'Please select a valid answer for every required assessment question.',
+                )
+                return redirect('assessment')
 
-            answer_value = int(request.POST.get(f'question_{question.id}', 0))
             answer_value = max(0, min(4, answer_value))
 
-            total_score += answer_value * question.weight_value
+            # Unified severity scoring: each core question contributes equally (0-4).
+            # This prevents weighted category totals from becoming the overall score.
+            total_score += answer_value
             core_answers.append(answer_value)
 
             answers.append({
@@ -1977,8 +2346,14 @@ def assessment(request):
         
 
         initial_profile = build_assessment_profile(core_answers, request.user)
-        dynamic_responses = get_dynamic_response_payload(request.POST, initial_profile['triggered_modules'])
+        dynamic_responses = get_dynamic_response_payload(
+            request.POST, initial_profile.get('triggered_modules', [])
+        )
         result_profile = build_assessment_profile(core_answers, request.user, dynamic_responses)
+        # Store the same normalized severity score that is shown on the result page/dashboard.
+        max_core_score = (len(core_answers) * 4) or 1
+        severity_score = round((sum(core_answers) / max_core_score) * 100)
+        result_profile['severity_score'] = severity_score
         stress_level = result_profile['severity_level'].lower()
 
         
@@ -1994,9 +2369,8 @@ def assessment(request):
             stress_level=stress_level,
 
             recommendations=(
-                f"Primary concern: {result_profile['primary_condition']}. "
-                f"Severity: {result_profile['severity_level']}. "
-                "Consider consulting with one of the recommended mental health professionals."
+                f"Mental health severity level: {result_profile['severity_level']}. "
+                "Support recommendations are based on your assessment responses."
             ),
 
             dynamic_responses=dynamic_responses,
@@ -2020,6 +2394,36 @@ def assessment(request):
                 answer_value=answer_data['answer_value']
 
             )
+            
+        for question in additional_questions:
+            raw_answer = request.POST.get(f'question_{question.id}')
+            if raw_answer is None or str(raw_answer).strip() == '':
+                answer_value = 0
+            else:
+                try:
+                    from decimal import Decimal, InvalidOperation
+                    val = Decimal(str(raw_answer).strip())
+                    if not val.is_finite() or val != val.to_integral_value():
+                        raise ValueError
+                    answer_value = int(val)
+                except (InvalidOperation, TypeError, ValueError):
+                    messages.error(
+                        request,
+                        'অনুগ্রহ করে প্রতিটি প্রয়োজনীয় প্রশ্নের জন্য একটি সঠিক উত্তর নির্বাচন করুন।'
+                        if assessment_lang == 'bn'
+                        else 'Please select a valid answer for every required assessment question.',
+                    )
+                    return redirect('assessment')
+            
+            # Simple validation based on available options
+            max_option = len(question.option_choices or STANDARD_OPTION_CHOICES) - 1
+            answer_value = max(0, min(max_option, answer_value))
+            
+            AssessmentAnswer.objects.create(
+                assessment=assessment,
+                question_id=question.id,
+                answer_value=answer_value
+            )
 
         
 
@@ -2028,9 +2432,8 @@ def assessment(request):
     
 
     context = {
-        'questions': questions,
+        'questions': display_questions,
         'assessment_setup_error': assessment_setup_error,
-        'dynamic_question_groups': get_localized_dynamic_question_groups(assessment_lang),
         'profile_age': request.user.age,
         'assessment_lang': assessment_lang,
         'assessment_language_label': ASSESSMENT_LANGUAGE_LABELS.get(assessment_lang, 'English'),
@@ -2045,41 +2448,49 @@ def assessment(request):
 
 
 @login_required
-
-def assessment_results(request, assessment_id):
-
-    """Assessment results page"""
-
+def assessment_insights(request):
+    """Redirect to latest assessment results or assessment page"""
     if request.user.role != 'patient':
-
         return redirect('home')
-
+        
+    latest_assessment = (
+        PatientAssessment.objects
+        .filter(patient=request.user)
+        .order_by('-created_at')
+        .first()
+    )
     
+    if latest_assessment:
+        return redirect('assessment_results', assessment_id=latest_assessment.id)
+        
+    return redirect('assessment')
 
+@login_required
+def assessment_results(request, assessment_id):
+    """Assessment results page"""
+    if request.user.role != 'patient':
+        return redirect('home')
+    
     assessment = get_object_or_404(PatientAssessment, id=assessment_id, patient=request.user)
 
     answers = assessment.answers.select_related('question').order_by('question__track_number', 'question__id')
-    core_answers = [answer.answer_value for answer in answers[:7]]
-    if assessment.result_summary:
+    core_answers = [answer.answer_value for answer in answers[:10]]
+    if len(core_answers) >= 10:
+        result_profile = build_assessment_profile(core_answers, request.user, assessment.dynamic_responses)
+    elif assessment.result_summary:
         result_profile = assessment.result_summary
     else:
         result_profile = build_assessment_profile(core_answers, request.user, assessment.dynamic_responses)
 
     
 
-    # Calculate category scores
-
+    # Calculate category scores consistently with the overall severity score
     category_scores = {}
-
-    for answer in answers:
-
+    for answer in answers[:10]:
         category = answer.question.category
-
         if category not in category_scores:
-
             category_scores[category] = 0
-
-        category_scores[category] += answer.answer_value * answer.question.weight_value
+        category_scores[category] += answer.answer_value
 
     
 
@@ -2134,7 +2545,8 @@ def assessment_results(request, assessment_id):
     
 
     # 🚀 Get advanced doctor recommendations based on assessment
-    candidate_doctors = Doctor.objects.filter(is_available=True).select_related('user').prefetch_related('specializations', 'primary_focuses')
+    # Use candidate_doctors directly without `.select_related` on properties if they don't exist
+    candidate_doctors = Doctor.objects.filter(is_available=True)
     recommended_doctors = recommend_doctors(candidate_doctors, result_profile, limit=5)
 
     for doctor_rec in recommended_doctors:
@@ -2142,6 +2554,8 @@ def assessment_results(request, assessment_id):
             doctor=doctor_rec['doctor'],
             status='completed'
         ).values('patient').distinct().count()
+        # Add mock match_reason for UI template backward compatibility
+        doctor_rec['match_reason'] = "Based on your assessment results, this doctor's specialty aligns with your current condition."
 
     # Calculate PHQ-9 and GAD-7 scores for display
     phq9_score = category_scores.get('Depression', 0)
@@ -2151,12 +2565,58 @@ def assessment_results(request, assessment_id):
     depression_severity = get_depression_severity(phq9_score)
     anxiety_severity = get_anxiety_severity(gad7_score)
 
+    # Mental Health Assessment Score (0-100)
+    # Higher score indicates higher reported symptom severity.
+    # Single source of truth for severity score.
+    # The assessment contains 10 questions and each response ranges from 0-4.
+    # Score is normalized to a 0-100 severity scale.
+    selected_answers = list(answers[:10])
+    max_screening_score = (len(selected_answers) * 4) or 1
+    total_screening_score = sum(answer.answer_value for answer in selected_answers)
+    mental_health_assessment_score = round(
+        min(100, (total_screening_score / max_screening_score) * 100)
+    )
+
+    if mental_health_assessment_score <= 24:
+        assessment_level = "Low"
+    elif mental_health_assessment_score <= 49:
+        assessment_level = "Mild"
+    elif mental_health_assessment_score <= 74:
+        assessment_level = "Moderate"
+    else:
+        assessment_level = "High"
+
     # Detect emergency
     emergency = result_profile['emotional_risk_level'] == 'High'
 
     # Determine primary condition
     primary_condition = result_profile['primary_condition']
 
+    # Dynamic assessment overview messages based on the same severity logic
+    overview_messages = {
+        "Low": {
+            "intro": "Based on your responses, your emotional wellbeing appears to be generally stable.",
+            "observation": "Your responses indicate minimal emotional difficulties at this time. Maintaining healthy routines and self-care practices can help support your wellbeing.",
+            "next_step": "Continue practicing positive habits, stress management techniques, and regular self-reflection."
+        },
+        "Mild": {
+            "intro": "Based on your responses, some areas of emotional wellbeing may require attention.",
+            "observation": "Your responses suggest noticeable emotional difficulties that may benefit from structured support and healthy coping strategies.",
+            "next_step": "Explore recommended professionals and resources that can provide personalized guidance."
+        },
+        "Moderate": {
+            "intro": "Based on your responses, you may be experiencing meaningful emotional challenges that deserve support.",
+            "observation": "Your responses indicate increased emotional difficulties that may affect daily wellbeing and could benefit from professional guidance.",
+            "next_step": "Consider connecting with a mental health professional for assessment and personalized support."
+        },
+        "High": {
+            "intro": "Based on your responses, your current emotional wellbeing may require immediate attention and professional support.",
+            "observation": "Your responses indicate significant emotional difficulties that may be impacting your daily life and overall wellbeing.",
+            "next_step": "We strongly recommend connecting with a qualified professional for personalized evaluation and support."
+        }
+    }
+
+    assessment_overview = overview_messages.get(assessment_level, overview_messages["Low"])
 
     context = {
 
@@ -2168,7 +2628,7 @@ def assessment_results(request, assessment_id):
 
         'score_breakdown': result_profile['category_scores'],
 
-        'dynamic_questions_triggered': result_profile['triggered_modules'],
+        'dynamic_questions_triggered': [],
 
         'dynamic_scores': result_profile.get('dynamic_scores', {}),
 
@@ -2200,7 +2660,17 @@ def assessment_results(request, assessment_id):
 
         'emotional_risk_level': result_profile['emotional_risk_level'],
 
+        'mental_health_assessment_score': mental_health_assessment_score,
+        'assessment_level': assessment_level,
+        'severity_score': mental_health_assessment_score,
+        'overview_intro': assessment_overview['intro'],
+        'overview_observation': assessment_overview['observation'],
+        'overview_next_step': assessment_overview['next_step'],
+
     }
+
+    if emergency:
+        messages.warning(request, "Based on your responses, we strongly recommend seeking immediate professional help.")
 
     return render(request, 'patient/assessment_results.html', context)
 
@@ -3453,7 +3923,7 @@ def _complete_booking_payment(request, appointment, payment, transaction_prefix)
     appointment.meeting_link = meeting_link
     appointment.save(update_fields=['status', 'meeting_id', 'meeting_link', 'updated_at'])
 
-    payment.status = 'test_paid'
+    payment.status = 'completed'
     payment.transaction_id = f'{transaction_prefix}-{payment.payment_method.upper()}-{payment.id}-{timezone.now().strftime("%Y%m%d%H%M%S")}'
     payment.receiving_account = payment.payment_method
     payment.paid_at = timezone.now()
@@ -3468,7 +3938,7 @@ def _complete_booking_payment(request, appointment, payment, transaction_prefix)
     return meeting_link
 
 
-def _confirm_payment_with_slot(request, payment_id, status='test_paid', transaction_id=None, transaction_prefix='TEST'):
+def _confirm_payment_with_slot(request, payment_id, status='completed', transaction_id=None, transaction_prefix='TEST'):
     now = timezone.now()
     with transaction.atomic():
         payment = Payment.objects.select_for_update().select_related(
@@ -3565,7 +4035,10 @@ def book_appointment(request, doctor_id):
 
         appointment_time = request.POST.get('appointment_time', '').strip()
 
-        consultation_type = request.POST.get('consultation_type', 'video')
+        # Security: Force ALL normal new bookings to use video consultation type
+        # The internal db value 'video' is kept to preserve backward compatibility
+        # and ensure the existing Jitsi backend functions without code changes.
+        consultation_type = 'video'
 
         payment_method = request.POST.get('payment_method', '').strip()
 
@@ -3593,7 +4066,7 @@ def book_appointment(request, doctor_id):
 
             return render(request, 'patient/book_appointment.html', context)
 
-        if consultation_type not in {'video', 'phone', 'in_person'}:
+        if consultation_type != 'video':
 
             messages.error(request, 'Please choose a valid consultation type.')
 
@@ -3818,6 +4291,67 @@ def process_payment(request, payment_id):
 
 
 @login_required
+@require_POST
+def send_payment_otp(request, payment_id):
+    """Generate and send OTP for payment verification to user provided email"""
+    if request.user.role != 'patient':
+        return JsonResponse({'success': False, 'error': 'Unauthorized'}, status=403)
+        
+    try:
+        data = json.loads(request.body)
+        email = data.get('email')
+        if not email:
+            return JsonResponse({'success': False, 'error': 'Email address is required'})
+            
+        payment = Payment.objects.get(id=payment_id, appointment__patient=request.user)
+        
+        # Generate new 6-digit OTP
+        otp = str(random.randint(100000, 999999))
+        
+        # Save OTP and email to payment
+        payment.otp_code = otp
+        payment.otp_email = email
+        payment.save(update_fields=['otp_code', 'otp_email'])
+        
+        # Send OTP email using the configured email helper
+        from home.system_config import get_default_from_email
+        
+        subject = 'MindLift Payment Verification OTP'
+        message = f"""
+        Your MindLift payment verification OTP is:
+
+        {otp}
+
+        This OTP will expire in 5 minutes.
+        """
+        
+        try:
+            send_configured_mail(
+                subject,
+                message,
+                [email],
+                fail_silently=False,
+            )
+            return JsonResponse({'success': True, 'message': 'OTP sent successfully'})
+        except Exception as e:
+            logger.error(f"Failed to send OTP email: {e}")
+            # Fallback for local testing without SMTP
+            if settings.DEBUG or getattr(settings, 'PAYMENT_TEST_MODE', True):
+                logger.info(f"TEST MODE: OTP is {otp} for payment {payment.id}")
+                # For demo purposes, we will return the OTP in the message so the user can easily copy it if email fails
+                return JsonResponse({'success': True, 'message': f'Test Mode: OTP sent successfully (Email sending failed, but OTP generated: {otp})'})
+            return JsonResponse({'success': False, 'error': f'Failed to send email: {str(e)}'})
+            
+    except Payment.DoesNotExist:
+        return JsonResponse({'success': False, 'error': 'Payment not found'})
+    except json.JSONDecodeError as e:
+        logger.error(f"JSON decode error: {e}")
+        return JsonResponse({'success': False, 'error': f'Invalid JSON payload: {str(e)}'}, status=400)
+    except Exception as e:
+        logger.error(f"Error generating OTP: {e}")
+        return JsonResponse({'success': False, 'error': f'An unexpected error occurred: {str(e)}'}, status=500)
+
+
 def verify_booking_payment(request, payment_id):
     """Verify the simulated OTP/PIN step before confirming an appointment."""
 
@@ -3873,49 +4407,58 @@ def verify_booking_payment(request, payment_id):
         elif wallet_method and not re.fullmatch(r'\d{4,6}', wallet_pin):
             messages.error(request, 'Please enter a valid 4 to 6 digit PIN in testing format.')
         elif getattr(settings, 'PAYMENT_TEST_MODE', True):
-            # TESTING MODE: Real OTP/gateway verification is bypassed
-            # TODO: Enable real payment gateway verification in production
-            valid_test_otps = {
-                payment.otp_code,
-                getattr(settings, 'PAYMENT_TEST_OTP', '123456'),
-            }
-            if otp_code not in valid_test_otps:
+            # Verify OTP and ensure email exists
+            if not payment.otp_email:
+                messages.error(request, 'No verified email associated with this payment.')
+            elif not payment.otp_code or otp_code != payment.otp_code:
                 messages.error(request, 'Invalid OTP. Please try again. Your appointment is not confirmed yet.')
             else:
                 try:
-                    appointment, payment, meeting_link, did_confirm = _confirm_payment_with_slot(
-                        request,
-                        payment.id,
-                        status='test_paid',
-                        transaction_prefix='TEST',
-                    )
-                except ValueError as exc:
-                    messages.error(request, str(exc))
-                    return redirect('patient_appointments')
-                if did_confirm:
-                    messages.success(request, 'Payment successful in testing mode. Your appointment is confirmed.')
-                    messages.info(request, f'SMS simulation: Payment Successful! Your Appointment ID is {appointment.id}.')
-                return redirect('booking_success', appointment_id=appointment.id)
-        else:
-            gateway_response = _verify_real_payment(payment, request)
-
-            if not gateway_response['success']:
-                messages.error(request, gateway_response['message'])
-            else:
-                try:
+                    # Generate specific ML-PAY format transaction ID
+                    date_str = timezone.now().strftime('%Y%m%d')
+                    unique_ref = f"{random.randint(1, 99999):05d}"
+                    final_transaction_id = f"ML-PAY-{date_str}-{unique_ref}"
+                    
                     appointment, payment, meeting_link, did_confirm = _confirm_payment_with_slot(
                         request,
                         payment.id,
                         status='completed',
-                        transaction_id=gateway_response['transaction_id'],
-                        transaction_prefix='LIVE',
+                        transaction_id=final_transaction_id,
+                        transaction_prefix='ML-PAY',
                     )
                 except ValueError as exc:
                     messages.error(request, str(exc))
                     return redirect('patient_appointments')
                 if did_confirm:
                     messages.success(request, 'Payment successful. Your appointment is confirmed.')
+                    messages.info(request, f'SMS simulation: Payment Successful! Your Appointment ID is {appointment.id}.')
                 return redirect('booking_success', appointment_id=appointment.id)
+        else:
+            # For real payment verify OTP/email as well
+            if not payment.otp_email:
+                messages.error(request, 'No verified email associated with this payment.')
+            elif not payment.otp_code or otp_code != payment.otp_code:
+                messages.error(request, 'Invalid OTP. Please try again. Your appointment is not confirmed yet.')
+            else:
+                gateway_response = _verify_real_payment(payment, request)
+
+                if not gateway_response['success']:
+                    messages.error(request, gateway_response['message'])
+                else:
+                    try:
+                        appointment, payment, meeting_link, did_confirm = _confirm_payment_with_slot(
+                            request,
+                            payment.id,
+                            status='completed',
+                            transaction_id=gateway_response['transaction_id'],
+                            transaction_prefix='LIVE',
+                        )
+                    except ValueError as exc:
+                        messages.error(request, str(exc))
+                        return redirect('patient_appointments')
+                    if did_confirm:
+                        messages.success(request, 'Payment successful. Your appointment is confirmed.')
+                    return redirect('booking_success', appointment_id=appointment.id)
 
     context = {
         'payment': payment,
@@ -3923,7 +4466,6 @@ def verify_booking_payment(request, payment_id):
         'doctor': doctor,
         'payment_receiver': payment_receiver,
         'payment_test_mode': getattr(settings, 'PAYMENT_TEST_MODE', True),
-        'payment_test_otp': getattr(settings, 'PAYMENT_TEST_OTP', '123456'),
         'payment_method_label': _payment_method_label(payment.payment_method),
         'wallet_method': wallet_method,
     }
@@ -3932,6 +4474,231 @@ def verify_booking_payment(request, payment_id):
 
 
 @login_required
+def download_payment_receipt(request, payment_id):
+    """Generate and download PDF payment receipt"""
+    if request.user.role != 'patient':
+        return HttpResponseForbidden("Not authorized")
+
+    payment = get_object_or_404(
+        Payment.objects.select_related('appointment__doctor__user', 'appointment__patient'),
+        id=payment_id,
+        appointment__patient=request.user
+    )
+
+    if payment.status not in {'test_paid', 'completed'}:
+        messages.error(request, 'Cannot download receipt for incomplete payment.')
+        return redirect('patient_appointments')
+
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import inch
+    from django.http import HttpResponse
+    import io
+    
+    # Try to import qrcode, but don't fail if missing
+    try:
+        import qrcode
+        has_qrcode = True
+    except ImportError:
+        has_qrcode = False
+
+    # Create PDF Doc
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=letter,
+        rightMargin=40,
+        leftMargin=40,
+        topMargin=40,
+        bottomMargin=40
+    )
+    
+    elements = []
+    styles = getSampleStyleSheet()
+    
+    # Custom Styles
+    title_style = ParagraphStyle(
+        'TitleStyle',
+        parent=styles['Heading1'],
+        fontName='Helvetica-Bold',
+        fontSize=20,
+        textColor=colors.HexColor("#0f766e"),
+        spaceAfter=3
+    )
+    
+    subtitle_style = ParagraphStyle(
+        'SubtitleStyle',
+        parent=styles['Normal'],
+        fontName='Helvetica',
+        fontSize=10,
+        textColor=colors.gray,
+        spaceAfter=15
+    )
+    
+    receipt_title_style = ParagraphStyle(
+        'ReceiptTitleStyle',
+        parent=styles['Heading2'],
+        fontName='Helvetica-Bold',
+        fontSize=14,
+        textColor=colors.black,
+        spaceAfter=15
+    )
+    
+    footer_style = ParagraphStyle(
+        'FooterStyle',
+        parent=styles['Normal'],
+        fontName='Helvetica-Oblique',
+        fontSize=9,
+        textColor=colors.gray,
+        alignment=1, # Center
+        spaceBefore=15
+    )
+
+    # Header
+    elements.append(Paragraph("MindLift", title_style))
+    elements.append(Paragraph("Mental Wellness Consultation Platform", subtitle_style))
+    elements.append(Paragraph("PAYMENT RECEIPT", receipt_title_style))
+    
+    # Prepare Data
+    appointment = payment.appointment
+    doctor = appointment.doctor
+    patient = appointment.patient
+    local_appointment = timezone.localtime(appointment.appointment_date)
+    payment_date = (payment.paid_at or payment.updated_at).strftime('%B %d, %Y')
+    
+    # Structured Sections
+    data = []
+    
+    # Receipt Info Section
+    data.append([Paragraph("<b>Receipt Information</b>", styles['Normal']), ""])
+    data.append(["Transaction ID:", payment.transaction_id or f"PAY-{payment.id}"])
+    data.append(["Receipt Date:", payment_date])
+    data.append(["Payment Status:", payment.get_status_display().upper()])
+    data.append(["", ""]) # Spacer row
+    
+    # Patient Info Section
+    data.append([Paragraph("<b>Patient Information</b>", styles['Normal']), ""])
+    data.append(["Patient Name:", patient.get_full_name() or patient.username])
+    data.append(["Patient Email:", payment.otp_email or patient.email or "N/A"])
+    data.append(["", ""])
+    
+    # Consultation Info Section
+    data.append([Paragraph("<b>Consultation Information</b>", styles['Normal']), ""])
+    data.append(["Doctor Name:", f"Dr. {doctor.user.get_full_name() or doctor.user.username}"])
+    data.append(["Specialty:", doctor.specialty])
+    data.append(["Consultation Type:", 'Online Consultation' if appointment.consultation_type == 'video' else appointment.get_consultation_type_display()])
+    data.append(["Appointment Date:", local_appointment.strftime('%B %d, %Y')])
+    data.append(["Appointment Time:", local_appointment.strftime('%I:%M %p')])
+    data.append(["", ""])
+    
+    # Payment Summary Section
+    data.append([Paragraph("<b>Payment Summary</b>", styles['Normal']), ""])
+    data.append(["Amount:", f"BDT {payment.amount}"])
+    data.append(["Payment Method:", _payment_method_label(payment.payment_method)])
+    
+    # Table Styling - More Compact
+    t = Table(data, colWidths=[140, 360])
+    t.setStyle(TableStyle([
+        ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+        ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
+        ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ('TEXTCOLOR', (0, 0), (0, -1), colors.darkgray),
+        ('TEXTCOLOR', (1, 0), (1, -1), colors.black),
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        
+        # Section Header Styling (Span columns, different color)
+        ('SPAN', (0, 0), (1, 0)),
+        ('SPAN', (0, 5), (1, 5)),
+        ('SPAN', (0, 9), (1, 9)),
+        ('SPAN', (0, 16), (1, 16)),
+        
+        ('BACKGROUND', (0, 0), (1, 0), colors.whitesmoke),
+        ('BACKGROUND', (0, 5), (1, 5), colors.whitesmoke),
+        ('BACKGROUND', (0, 9), (1, 9), colors.whitesmoke),
+        ('BACKGROUND', (0, 16), (1, 16), colors.whitesmoke),
+        
+        ('LINEBELOW', (0, 0), (1, 0), 1, colors.lightgrey),
+        ('LINEBELOW', (0, 5), (1, 5), 1, colors.lightgrey),
+        ('LINEBELOW', (0, 9), (1, 9), 1, colors.lightgrey),
+        ('LINEBELOW', (0, 16), (1, 16), 1, colors.lightgrey),
+    ]))
+    
+    # Handle QR Code Generation
+    qr_image = None
+    
+    if has_qrcode:
+        import tempfile
+        try:
+            print("QR generation started")
+            qr_data = f"MindLift Receipt Verification\nTransaction ID: {payment.transaction_id or f'PAY-{payment.id}'}\nPayment Status: Completed\nAppointment ID: {appointment.id}"
+            qr = qrcode.QRCode(
+                version=1,
+                error_correction=qrcode.constants.ERROR_CORRECT_L,
+                box_size=10,
+                border=4,
+            )
+            qr.add_data(qr_data)
+            qr.make(fit=True)
+            img = qr.make_image(fill_color="black", back_color="white")
+            print("QR created successfully")
+            
+            # Save QR to a temporary file to avoid reportlab issues with BytesIO
+            temp_file = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+            img.save(temp_file.name)
+            print("QR saved:", temp_file.name)
+            
+            qr_image = Image(temp_file.name, width=1.5*inch, height=1.5*inch)
+            print("ReportLab QR image created")
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error generating QR code: {e}")
+            print(f"QR generation failed: {e}")
+
+    elements.append(t)
+    elements.append(Spacer(1, 20))
+    
+    if qr_image:
+        print("Adding QR to PDF elements via Table")
+        
+        qr_section = Table(
+            [
+                [
+                    Paragraph("Scan to verify receipt", styles['Normal']),
+                    qr_image
+                ]
+            ],
+            colWidths=[350, 150]
+        )
+        
+        qr_section.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ALIGN', (1, 0), (1, 0), 'RIGHT'),
+        ]))
+        
+        elements.append(qr_section)
+    
+    # Footer
+    elements.append(Spacer(1, 20))
+    elements.append(Paragraph("Thank you for using MindLift.", footer_style))
+    elements.append(Paragraph("This is a digitally generated receipt. No signature required.", footer_style))
+    
+    # Build PDF
+    doc.build(elements)
+    print("PDF generation completed")
+
+    buffer.seek(0)
+    response = HttpResponse(buffer, content_type='application/pdf')
+    filename = f"MindLift_Receipt_{payment.transaction_id or payment.id}.pdf"
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
 def booking_success(request, appointment_id):
     """Professional booking success page after test or verified payment."""
 
@@ -3982,35 +4749,81 @@ def send_booking_confirmation_email(appointment, payment, meeting_link):
     payment_status = payment.get_status_display() if hasattr(payment, 'get_status_display') else payment.status
     local_appointment = timezone.localtime(appointment.appointment_date)
     support_contact = get_support_email()
+    from home.system_config import get_default_from_email
+    sender_email = get_default_from_email()
+    reply_to_email = sender_email if not support_contact or support_contact.endswith('.local') or '@' not in support_contact else support_contact
+    
     payment_method = _payment_method_label(payment.payment_method)
     transaction_id = payment.transaction_id or payment.reference_id or f'PAY-{payment.id}'
 
-    patient_subject = 'Your consultation appointment is successfully booked'
-    patient_message = f"""Dear {patient.get_full_name() or patient.username},
+    patient_subject = 'MindLift | Your Consultation is Confirmed'
+    
+    # Plain text version
+    patient_message_text = f"""MindLift
 
-Your consultation appointment has been successfully booked.
+Your Consultation is Confirmed
 
-Appointment Details:
+Hello {patient.get_full_name() or patient.username},
+
+Your online consultation has been successfully booked.
+
+Appointment Details
+
 Doctor: Dr. {doctor_user.get_full_name() or doctor_user.username}
 Specialization: {doctor.specialty}
 Date: {local_appointment.strftime('%B %d, %Y')}
 Time: {local_appointment.strftime('%I:%M %p')}
-Consultation Fee: BDT {appointment.consultation_fee}
+Consultation Fee: BDT {payment.amount}
 Payment Method: {payment_method}
-Payment Status: {payment_status}
+Payment Status: Completed
 Transaction ID: {transaction_id}
 
-Meeting Link:
-{meeting_link}
+You can view your consultation details and join the session from your MindLift dashboard.
 
-Please join the consultation using the meeting link at the scheduled time.
-For support, contact {support_contact}.
+If you need assistance, reply to this email.
 
 Thank you,
-MindLift Team
-"""
+MindLift Team"""
 
-    doctor_subject = 'New consultation appointment booked'
+    # HTML version
+    from django.utils.html import escape
+    patient_message_html = f"""
+    <html>
+      <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+        <h2 style="color: #2c3e50;">MindLift</h2>
+        <h3 style="color: #34495e;">Your Consultation is Confirmed</h3>
+        <p>Hello {escape(patient.get_full_name() or patient.username)},</p>
+        <p>Your online consultation has been successfully booked.</p>
+        
+        <div style="background-color: #f9f9f9; padding: 15px; border-radius: 5px; margin: 20px 0;">
+            <h4 style="margin-top: 0; color: #2c3e50;">Appointment Details</h4>
+            <ul style="list-style-type: none; padding-left: 0; margin-bottom: 0;">
+                <li><strong>Doctor:</strong> Dr. {escape(doctor_user.get_full_name() or doctor_user.username)}</li>
+                <li><strong>Specialization:</strong> {escape(doctor.specialty)}</li>
+                <li><strong>Date:</strong> {local_appointment.strftime('%B %d, %Y')}</li>
+                <li><strong>Time:</strong> {local_appointment.strftime('%I:%M %p')}</li>
+                <li><strong>Consultation Fee:</strong> BDT {escape(str(payment.amount))}</li>
+                <li><strong>Payment Method:</strong> {escape(payment_method)}</li>
+                <li><strong>Payment Status:</strong> Completed</li>
+                <li><strong>Transaction ID:</strong> {escape(transaction_id)}</li>
+            </ul>
+        </div>
+        
+        <div style="margin: 30px 0;">
+            <p>View your consultation from your MindLift dashboard.</p>
+        </div>
+        
+        <p>If you need assistance, reply to this email.</p>
+        
+        <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+        <p style="font-size: 0.8em; color: #7f8c8d;">
+            MindLift Team
+        </p>
+      </body>
+    </html>
+    """
+
+    doctor_subject = 'MindLift | New Consultation Appointment Booked'
     doctor_message = f"""Dear Dr. {doctor_user.get_full_name() or doctor_user.username},
 
 A new consultation appointment has been booked.
@@ -4034,9 +4847,12 @@ Thank you,
 MindLift Team
 """
 
-    if patient.email:
+    # Use payment.otp_email if available, otherwise patient.email
+    recipient_email = payment.otp_email if hasattr(payment, 'otp_email') and payment.otp_email else patient.email
+    
+    if recipient_email:
         try:
-            send_configured_mail(patient_subject, patient_message, [patient.email], fail_silently=False)
+            send_configured_mail(patient_subject, patient_message_text, [recipient_email], fail_silently=False, html_message=patient_message_html, reply_to=[reply_to_email])
         except Exception as exc:
             logger.warning("Patient booking confirmation email failed for appointment %s: %s", appointment.id, exc)
     else:
@@ -4289,8 +5105,59 @@ def delete_appointment(request, appointment_id):
 
 
 
-@login_required
+def get_presentation_status(appointment):
+    """
+    Returns the presentation status for an appointment:
+    'Upcoming', 'Active', 'Completed', 'Unattended', or None (if it should be hidden)
+    """
+    if appointment.status == 'completed':
+        # Protect legacy or demo completed cases without tracking records
+        try:
+            consultation = appointment.consultation
+            # Only override to Unattended if modern evidence confirms Doctor was present and Patient never entered active video
+            if consultation.doctor_joined_at and consultation.patient_join_count == 0:
+                return 'Unattended'
+        except Exception:
+            pass
+        return 'Completed'
+        
+    if appointment.status == 'incomplete':
+        # Unattended if we mapped it to incomplete due to doctor never starting
+        # Double check the condition is true to avoid falsely labeling other incompletes
+        try:
+            consultation = appointment.consultation
+            if not consultation.started_at and not consultation.doctor_joined_at:
+                return 'Unattended'
+        except Exception:
+            pass
+        return None
+    
+    if appointment.status in ['pending_payment', 'expired', 'cancelled', 'missed']:
+        return None
+        
+    access = _appointment_access_state(appointment)
+    
+    # If the consultation is actively in progress or we are in the live window
+    if access['state'] == 'live' or appointment.status == 'in_progress':
+        # But if the room is expired according to access state, it's not active anymore
+        if access['state'] in ['expired', 'completed']:
+            # Technical completion but we show as Completed
+            if access['state'] == 'completed': return 'Completed'
+            return None
+        return 'Active'
+        
+    # Waiting or scheduled
+    if appointment.status in ['scheduled', 'confirmed', 'waiting']:
+        if access['state'] in ['expired', 'completed']:
+            if access['state'] == 'completed': return 'Completed'
+            return None
+        if access['state'] == 'live':
+            return 'Active'
+        return 'Upcoming'
+        
+    return None
 
+@login_required
 def patient_appointments(request):
 
     """Patient appointments list"""
@@ -4310,55 +5177,25 @@ def patient_appointments(request):
     
 
     # Get all appointments for the patient
-
-    all_appointments = _annotate_consultation_access(Appointment.objects.filter(
-
+    all_appointments = list(_annotate_consultation_access(Appointment.objects.filter(
         patient=request.user
+    ).select_related('doctor__user')))
 
-    ).select_related('doctor__user').order_by('-appointment_date'))
+    # Filter and add presentation status
+    presentation_appointments = []
+    for app in all_appointments:
+        app.presentation_status = get_presentation_status(app)
+        if app.presentation_status is not None:
+            presentation_appointments.append(app)
 
+    # Apply sorting
+    presentation_appointments.sort(key=lambda x: (
+        0 if x.presentation_status == 'Active' else (1 if x.presentation_status == 'Upcoming' else 2),
+        x.appointment_date.timestamp() if x.presentation_status in ['Active', 'Upcoming'] else -x.appointment_date.timestamp()
+    ))
     
-
-    # Separate today's appointments (only active ones)
-
-    today_appointments = [
-        appointment for appointment in all_appointments
-        if timezone.localtime(appointment.appointment_date).date() == today
-        and appointment.status in ['pending_payment', 'scheduled', 'confirmed', 'waiting', 'in_progress']
-    ]
-
-    
-
-    # Upcoming appointments (excluding today)
-
-    upcoming_appointments = [
-        appointment for appointment in all_appointments
-        if timezone.localtime(appointment.appointment_date).date() > today
-        and appointment.status in ['pending_payment', 'scheduled', 'confirmed', 'waiting', 'in_progress']
-    ]
-
-    
-
-    # Past appointments (including completed, cancelled, missed, and old scheduled/confirmed)
-
-    past_appointments = [
-        appointment for appointment in all_appointments
-        if timezone.localtime(appointment.appointment_date).date() < today
-        or appointment.status in ['completed', 'cancelled', 'missed', 'incomplete', 'expired']
-    ]
-
-    
-
     context = {
-
-        'appointments': all_appointments,
-
-        'today_appointments': today_appointments,
-
-        'upcoming_appointments': upcoming_appointments,
-
-        'past_appointments': past_appointments,
-
+        'appointments': presentation_appointments,
     }
 
     return render(request, 'patient/appointments.html', context)
@@ -4449,41 +5286,28 @@ def doctor_appointments(request):
 
         # Get all appointments for this doctor
 
-        all_appointments = _annotate_consultation_access(Appointment.objects.filter(
+        all_appointments = list(_annotate_consultation_access(Appointment.objects.filter(
+            doctor=doctor,
+            patient__role='patient'
+        ).select_related('patient').order_by('-appointment_date')))
 
-            doctor=doctor
+        # Filter and set presentation_status
+        presentation_appointments = []
+        for appt in all_appointments:
+            pres_status = get_presentation_status(appt)
+            if pres_status:
+                appt.presentation_status = pres_status
+                presentation_appointments.append(appt)
 
-        ).select_related('patient').order_by('-appointment_date'))
-
-        
-
-        # Filter upcoming appointments (future dates and not completed)
-
-        upcoming_appointments = [
-            appointment for appointment in all_appointments
-            if appointment.appointment_date > timezone.now()
-            and appointment.status in ['scheduled', 'confirmed', 'waiting', 'in_progress']
-        ]
-
-        
-
-        # Filter past appointments (completed or cancelled)
-
-        past_appointments = [
-            appointment for appointment in all_appointments
-            if appointment.appointment_date < timezone.now()
-            or appointment.status in ['completed', 'cancelled', 'incomplete', 'expired']
-        ]
-
-        
+        # Apply sorting
+        presentation_appointments.sort(key=lambda x: (
+            0 if x.presentation_status == 'Active' else (1 if x.presentation_status == 'Upcoming' else 2),
+            x.appointment_date.timestamp() if x.presentation_status in ['Active', 'Upcoming'] else -x.appointment_date.timestamp()
+        ))
 
         context = {
 
-            'appointments': all_appointments,
-
-            'upcoming_appointments': upcoming_appointments,
-
-            'past_appointments': past_appointments,
+            'appointments': presentation_appointments,
 
             'doctor': doctor
 
@@ -4548,6 +5372,8 @@ def consultation_room(request, appointment_id):
 
         access = _appointment_access_state(appointment)
         if not access['can_join'] and participant_role != 'admin':
+            if access['join_label'] == 'Consultation Unavailable':
+                access['message'] = 'This consultation is no longer available.'
             return render(
                 request,
                 'consultation/room_unavailable.html',
@@ -4581,6 +5407,26 @@ def consultation_room(request, appointment_id):
             except ValueError:
                 doctor_image_url = ''
 
+        # Preload currently active tasks assigned during THIS consultation
+        active_consultation_tasks = []
+        if participant_role == 'doctor':
+            active_tasks_qs = DailyTask.objects.filter(
+                patient=patient,
+                doctor=doctor,
+                consultation=consultation,
+                is_active=True
+            ).values('title', 'description', 'category', 'duration_days', 'priority', 'source')
+            
+            for task in active_tasks_qs:
+                active_consultation_tasks.append({
+                    'title': task['title'],
+                    'description': task['description'],
+                    'category': task['category'],
+                    'duration_days': task['duration_days'],
+                    'priority': task['priority'],
+                    'source': task['source']
+                })
+
         context = {
             'appointment': appointment,
             'consultation': consultation,
@@ -4597,16 +5443,11 @@ def consultation_room(request, appointment_id):
             'show_waiting_room': not consultation_started and not (participant_role == 'doctor' and access['can_start_video']),
             'show_doctor_start': participant_role == 'doctor' and access['can_start_video'] and not consultation_started,
             'waiting_room_title': 'Waiting for consultation to start.',
+            'active_consultation_tasks': active_consultation_tasks,
             'waiting_room_message': (
                 'Your consultation room is ready. You will enter the video call automatically as soon as your doctor starts the session.'
                 if participant_role == 'patient'
                 else 'You are in the waiting room. The video session can start at the scheduled appointment time.'
-            ),
-            'remaining_join_attempts': max(
-                0,
-                CONSULTATION_MAX_JOIN_ATTEMPTS - (
-                    consultation.doctor_join_count if participant_role == 'doctor' else consultation.patient_join_count
-                )
             ),
             'websocket_available': False,
             'realtime_notice': 'Live status uses safe polling on this deployment. WebSocket signaling is not required for this page to load.',
@@ -4745,19 +5586,31 @@ def start_consultation(request, appointment_id):
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
     try:
+        import json
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            data = {}
+            
         consultation = _get_or_create_consultation_for_appointment(appointment)
         access = _appointment_access_state(appointment)
+        
+        # Check if early start requested (bypassing normal time restrictions)
+        is_early_start = data.get('early_start', False)
+        
         if consultation.status == 'completed':
             return JsonResponse({'success': False, 'error': 'This consultation has already been completed.'}, status=403)
         if consultation.status == 'expired' or access['state'] == 'expired':
             return JsonResponse({'success': False, 'error': 'Consultation window has expired.'}, status=403)
-        if not access['can_join']:
-            return JsonResponse({'success': False, 'error': access['message']}, status=403)
-        if not access['can_start_video']:
-            return JsonResponse(
-                {'success': False, 'error': 'Consultation can be started at the scheduled appointment time.'},
-                status=403,
-            )
+            
+        if not is_early_start:
+            if not access['can_join']:
+                return JsonResponse({'success': False, 'error': access['message']}, status=403)
+            if not access['can_start_video']:
+                return JsonResponse(
+                    {'success': False, 'error': 'Consultation can be started at the scheduled appointment time.'},
+                    status=403,
+                )
 
         now = access['now']
         _mark_participant_joined(consultation, request.user, now=now)
@@ -4794,6 +5647,12 @@ def register_consultation_join(request, appointment_id):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'allowed': False, 'message': 'Method not allowed'}, status=405)
 
+    try:
+        data = json.loads(request.body)
+        confirmed_join = data.get('confirmed_join', False)
+    except Exception:
+        confirmed_join = False
+
     consultation = _get_or_create_consultation_for_appointment(appointment)
     access = _appointment_access_state(appointment)
     consultation.refresh_from_db()
@@ -4813,7 +5672,7 @@ def register_consultation_join(request, appointment_id):
             'success': True,
             'allowed': True,
             'waiting': True,
-            'remaining_attempts': max(CONSULTATION_MAX_JOIN_ATTEMPTS - joined_count, 0),
+            'remaining_attempts': 999,
             'video_ready': False,
             'jitsi_room_name': consultation.room_name,
             'consultation_status': consultation.status,
@@ -4824,6 +5683,7 @@ def register_consultation_join(request, appointment_id):
         consultation,
         participant_role,
         now=access['now'],
+        confirmed_join=confirmed_join
     )
     if not allowed:
         return JsonResponse({
@@ -5355,21 +6215,7 @@ def complete_daily_task(request, task_id):
 
                 
 
-                # Create success notification
-
-                Notification.objects.create(
-
-                    user=request.user,
-
-                    title="Task Completed!",
-
-                    message=f"Great job! You completed: {daily_task.title}",
-
-                    notification_type="system",
-
-                    is_actionable=False
-
-                )
+                # Notification code removed to prevent redundant alerts
 
                 
 
@@ -5401,7 +6247,7 @@ def complete_daily_task(request, task_id):
 
         except ValidationError as e:
 
-            message = e.messages[0] if getattr(e, 'messages', None) else 'Daily tasks can only be completed from 5:00 AM to 7:00 PM.'
+            message = e.messages[0] if getattr(e, 'messages', None) else 'Unable to complete this task.'
 
             return JsonResponse({'success': False, 'error': message}, status=400)
 
@@ -5499,23 +6345,7 @@ def save_prescription_and_tasks(request, consultation_id):
 
             
 
-            # Notify patient
-
-            Notification.objects.create(
-
-                user=consultation.appointment.patient,
-
-                title="New Prescription & Tasks",
-
-                message=f"Dr. {doctor.user.get_full_name()} has assigned new tasks and prescription.",
-
-                notification_type="prescription_update",
-
-                is_actionable=True,
-
-                action_url="/patient/dashboard/"
-
-            )
+            # Notification code removed to prevent redundant alerts
 
             
 
@@ -5555,42 +6385,42 @@ def save_prescription_and_tasks(request, consultation_id):
 
 
 @login_required
-
 def get_health_task_templates(request):
-
     """Get predefined health task templates for doctors"""
-
     if request.user.role != 'doctor':
-
         return JsonResponse({'success': False, 'error': 'Unauthorized'})
-
     
-
     templates = HealthTaskTemplate.objects.filter(is_active=True)
-
-    
-
     template_data = []
 
-    for template in templates:
-
-        template_data.append({
-
-            'id': template.id,
-
-            'title': template.title,
-
-            'description': template.description,
-
-            'category': template.category,
-
-            'icon': template.icon,
-
-            'default_duration': template.default_duration_days
-
-        })
-
-    
+    if templates.exists():
+        for template in templates:
+            template_data.append({
+                'id': template.id,
+                'title': template.title,
+                'description': template.description,
+                'category': template.category,
+                'icon': template.icon,
+                'default_duration': template.default_duration_days
+            })
+    else:
+        # Fallback catalog when DB has no templates
+        fallback_templates = [
+            {'title': 'Morning Walk', 'description': 'Take a 15-minute walk in the morning.', 'category': 'physical', 'default_duration': 30, 'icon': 'fas fa-walking'},
+            {'title': 'Stretching', 'description': 'Do basic stretching exercises for 10 minutes.', 'category': 'physical', 'default_duration': 30, 'icon': 'fas fa-child'},
+            {'title': 'Yoga', 'description': 'Practice yoga for 20 minutes.', 'category': 'physical', 'default_duration': 30, 'icon': 'fas fa-om'},
+            {'title': 'Drink Water', 'description': 'Drink 8 glasses of water throughout the day.', 'category': 'diet', 'default_duration': 30, 'icon': 'fas fa-tint'},
+            {'title': 'Take Prescribed Medication', 'description': 'Take prescribed medications as directed by your doctor.', 'category': 'medical', 'default_duration': 30, 'icon': 'fas fa-pills'},
+            {'title': 'Journaling', 'description': 'Write down your thoughts and feelings for 10 minutes.', 'category': 'mental', 'default_duration': 30, 'icon': 'fas fa-book'},
+            {'title': 'Deep Breathing Exercise', 'description': 'Practice deep breathing exercises for 5 minutes.', 'category': 'mental', 'default_duration': 21, 'icon': 'fas fa-wind'},
+            {'title': 'Meditation Practice', 'description': 'Meditate for 15 minutes.', 'category': 'mental', 'default_duration': 30, 'icon': 'fas fa-brain'},
+            {'title': 'Gratitude Practice', 'description': 'Write down 3 things you are grateful for today.', 'category': 'mental', 'default_duration': 30, 'icon': 'fas fa-heart'},
+            {'title': 'Digital Detox', 'description': 'Avoid screens for 1 hour before bedtime.', 'category': 'lifestyle', 'default_duration': 30, 'icon': 'fas fa-mobile-alt'},
+            {'title': 'Social Connection', 'description': 'Reach out to a friend or family member.', 'category': 'lifestyle', 'default_duration': 30, 'icon': 'fas fa-users'},
+        ]
+        for i, t in enumerate(fallback_templates):
+            t['id'] = f"fallback_{i}"
+        template_data = fallback_templates
 
     return JsonResponse({'success': True, 'templates': template_data})
 
@@ -5901,7 +6731,9 @@ def get_prescription_details(request, prescription_id):
 
                         'dosage': med.get('dosage', ''),
 
-                        'frequency': med.get('frequency', '')
+                        'frequency': med.get('frequency', ''),
+
+                        'duration': med.get('duration', '')
 
                     })
 
@@ -5915,7 +6747,7 @@ def get_prescription_details(request, prescription_id):
 
                 'date': prescription.created_at.strftime('%B %d, %Y'),
 
-                'status': 'Active',
+                'status': 'Active' if prescription.is_active else 'Inactive',
 
                 'medications': medications,
 
@@ -5954,59 +6786,217 @@ def get_prescription_details(request, prescription_id):
 @login_required
 
 def download_prescription_pdf(request, prescription_id):
-
     """Generate and download prescription PDF"""
-
-    from django.http import HttpResponse
-
-    from django.template.loader import render_to_string
-
-    
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from django.http import HttpResponse, JsonResponse
+    import io
+    from xml.sax.saxutils import escape
 
     if request.user.role != 'patient':
-
         return JsonResponse({'success': False, 'error': 'Unauthorized'})
 
-    
-
     try:
-
         prescription = Prescription.objects.get(id=prescription_id, patient=request.user)
-
         
-
-        # Generate HTML content for prescription
-
-        html_content = render_to_string('patient/prescription_pdf.html', {
-
-            'prescription': prescription,
-
-            'patient': request.user,
-
-            'doctor': prescription.doctor,
-
-        })
-
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(
+            buffer,
+            pagesize=letter,
+            rightMargin=40,
+            leftMargin=40,
+            topMargin=40,
+            bottomMargin=40
+        )
+        elements = []
         
-
-        # Return HTML as downloadable file
-
-        response = HttpResponse(html_content, content_type='text/html')
-
-        response['Content-Disposition'] = f'attachment; filename="prescription_{prescription.id}.html"'
-
+        # Custom Styles
+        styles = getSampleStyleSheet()
+        brand_color = colors.HexColor('#2E7D32')
         
-
+        title_style = ParagraphStyle(
+            'CustomTitle',
+            parent=styles['Heading1'],
+            fontSize=24,
+            textColor=brand_color,
+            spaceAfter=5
+        )
+        
+        subtitle_style = ParagraphStyle(
+            'CustomSubTitle',
+            parent=styles['Normal'],
+            fontSize=10,
+            textColor=colors.gray,
+            spaceAfter=20
+        )
+        
+        header_style = ParagraphStyle(
+            'SectionHeader',
+            parent=styles['Heading2'],
+            fontSize=14,
+            textColor=colors.white,
+            backColor=brand_color,
+            spaceBefore=15,
+            spaceAfter=10,
+            leftIndent=5,
+            rightIndent=5
+        )
+        
+        normal_style = styles['Normal']
+        
+        # Header
+        elements.append(Paragraph("MindLift", title_style))
+        elements.append(Paragraph("Mental Wellness Consultation Platform", subtitle_style))
+        
+        elements.append(Paragraph("PRESCRIPTION", ParagraphStyle(
+            'ReceiptTitle',
+            parent=styles['Heading1'],
+            alignment=1, # Center
+            spaceAfter=20
+        )))
+        
+        # Prescription Information
+        elements.append(Paragraph("Prescription Information", header_style))
+        
+        status_text = "ACTIVE" if prescription.is_active else "INACTIVE"
+        issued_date = prescription.created_at.strftime('%B %d, %Y') if prescription.created_at else "N/A"
+        
+        pres_data = [
+            ['Prescription ID:', f"RX-{prescription.id}"],
+            ['Issued Date:', issued_date],
+            ['Status:', status_text]
+        ]
+        
+        t_pres = Table(pres_data, colWidths=[150, 350])
+        t_pres.setStyle(TableStyle([
+            ('FONTNAME', (0,0), (0,-1), 'Helvetica-Bold'),
+            ('TEXTCOLOR', (0,0), (-1,-1), colors.darkslategray),
+            ('ALIGN', (0,0), (-1,-1), 'LEFT'),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 8),
+        ]))
+        elements.append(t_pres)
+        elements.append(Spacer(1, 10))
+        
+        # Patient Information
+        elements.append(Paragraph("Patient Information", header_style))
+        
+        patient_name = escape(f"{prescription.patient.first_name} {prescription.patient.last_name}".strip() or prescription.patient.username)
+        patient_email = escape(prescription.patient.email or "Not provided")
+        patient_phone = escape(getattr(prescription.patient, 'phone', "Not provided") or "Not provided")
+        
+        pat_data = [
+            ['Name:', patient_name],
+            ['Email:', patient_email],
+            ['Phone:', patient_phone]
+        ]
+        
+        t_pat = Table(pat_data, colWidths=[150, 350])
+        t_pat.setStyle(TableStyle([
+            ('FONTNAME', (0,0), (0,-1), 'Helvetica-Bold'),
+            ('TEXTCOLOR', (0,0), (-1,-1), colors.darkslategray),
+            ('ALIGN', (0,0), (-1,-1), 'LEFT'),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 8),
+        ]))
+        elements.append(t_pat)
+        elements.append(Spacer(1, 10))
+        
+        # Doctor Information
+        elements.append(Paragraph("Doctor Information", header_style))
+        
+        doc_name = escape(prescription.doctor.name if hasattr(prescription.doctor, 'name') else f"{prescription.doctor.user.first_name} {prescription.doctor.user.last_name}")
+        doc_specialty = escape(getattr(prescription.doctor, 'specialty', "Not provided") or "Not provided")
+        doc_license = escape(getattr(prescription.doctor, 'license_number', "Not provided") or "Not provided")
+        
+        doc_data = [
+            ['Name:', doc_name],
+            ['Specialty:', doc_specialty],
+            ['License Number:', doc_license]
+        ]
+        
+        t_doc = Table(doc_data, colWidths=[150, 350])
+        t_doc.setStyle(TableStyle([
+            ('FONTNAME', (0,0), (0,-1), 'Helvetica-Bold'),
+            ('TEXTCOLOR', (0,0), (-1,-1), colors.darkslategray),
+            ('ALIGN', (0,0), (-1,-1), 'LEFT'),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 8),
+        ]))
+        elements.append(t_doc)
+        elements.append(Spacer(1, 10))
+        
+        # Medications
+        if hasattr(prescription, 'medications') and prescription.medications:
+            elements.append(Paragraph("Prescribed Medications", header_style))
+            meds = prescription.medications
+            if isinstance(meds, list):
+                for i, med in enumerate(meds, 1):
+                    elements.append(Paragraph(f"Medication {i}", ParagraphStyle(
+                        'MedHeader',
+                        parent=styles['Heading3'],
+                        spaceBefore=5,
+                        spaceAfter=5
+                    )))
+                    
+                    med_name = escape(med.get('name', 'N/A'))
+                    med_dosage = escape(med.get('dosage', 'N/A'))
+                    med_frequency = escape(med.get('frequency', 'N/A'))
+                    
+                    med_data = [
+                        ['Medication:', med_name],
+                        ['Dosage:', med_dosage],
+                        ['Frequency:', med_frequency]
+                    ]
+                    
+                    if 'duration' in med and med['duration']:
+                        med_data.append(['Duration:', escape(str(med['duration']))])
+                        
+                    t_med = Table(med_data, colWidths=[150, 350])
+                    t_med.setStyle(TableStyle([
+                        ('FONTNAME', (0,0), (0,-1), 'Helvetica-Bold'),
+                        ('TEXTCOLOR', (0,0), (-1,-1), colors.darkslategray),
+                        ('ALIGN', (0,0), (-1,-1), 'LEFT'),
+                        ('BOTTOMPADDING', (0,0), (-1,-1), 4),
+                    ]))
+                    elements.append(t_med)
+                    elements.append(Spacer(1, 10))
+                    
+        # Instructions and Notes
+        if getattr(prescription, 'instructions', None):
+            elements.append(Paragraph("Instructions", header_style))
+            elements.append(Paragraph(escape(prescription.instructions), normal_style))
+            elements.append(Spacer(1, 10))
+            
+        if getattr(prescription, 'notes', None):
+            elements.append(Paragraph("Prescription Notes", header_style))
+            elements.append(Paragraph(escape(prescription.notes), normal_style))
+            elements.append(Spacer(1, 10))
+            
+        # Footer
+        elements.append(Spacer(1, 30))
+        footer_style = ParagraphStyle(
+            'Footer',
+            parent=styles['Normal'],
+            fontSize=8,
+            textColor=colors.gray,
+            alignment=1 # Center
+        )
+        elements.append(Paragraph("MindLift", footer_style))
+        elements.append(Paragraph("Generated through the MindLift consultation platform.", footer_style))
+        
+        # Build PDF
+        doc.build(elements)
+        
+        # Return PDF response
+        buffer.seek(0)
+        response = HttpResponse(buffer.getvalue(), content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="MindLift_Prescription_{prescription.id}.pdf"'
+        
         return response
 
-        
-
     except Prescription.DoesNotExist:
-
         return JsonResponse({'success': False, 'error': 'Prescription not found'})
-
     except Exception as e:
-
         return JsonResponse({'success': False, 'error': str(e)})
 
 
@@ -6025,10 +7015,8 @@ def admin_appointments(request):
 
     
 
-    # Get all appointments with statistics
-
-    appointments = Appointment.objects.all().order_by('-created_at')
-
+    # Get all appointments with statistics, filtering for patient appointments
+    appointments = Appointment.objects.filter(patient__role='patient').order_by('-created_at')
     total_appointments = appointments.count()
 
     scheduled_appointments = appointments.filter(status='scheduled').count()
@@ -6071,11 +7059,9 @@ def admin_assessments(request):
 
     
 
-    # Get all assessment questions and results
-
+    # Get all assessment questions and results, filtering assessments for patient role
     questions = AssessmentQuestion.objects.all().order_by('-created_at')
-
-    assessments = PatientAssessment.objects.all().order_by('-created_at')
+    assessments = PatientAssessment.objects.filter(patient__role='patient').order_by('-created_at')
 
     total_questions = questions.count()
 
@@ -6149,8 +7135,6 @@ def doctor_write_blog(request):
 
         category = request.POST.get('category', 'mental-health')
 
-        featured_image = request.POST.get('featured_image', '').strip()
-
         status = request.POST.get('status', 'published')  # Get status from form
 
         
@@ -6168,8 +7152,6 @@ def doctor_write_blog(request):
                 'content': content,
 
                 'category': category,
-
-                'featured_image': featured_image,
 
                 'categories': BlogPost.CATEGORY_CHOICES,
 
@@ -6190,8 +7172,6 @@ def doctor_write_blog(request):
             author=doctor,
 
             category=category,
-
-            featured_image=featured_image if featured_image else None,
 
             status=status
 
@@ -6315,9 +7295,10 @@ def doctor_edit_blog(request, blog_id):
 
         category = request.POST.get('category', 'mental-health')
 
-        featured_image = request.POST.get('featured_image', '').strip()
-
         status = request.POST.get('status', 'draft')
+        
+        if status not in {'draft', 'published'}:
+            status = 'draft'
 
         
 
@@ -6344,8 +7325,6 @@ def doctor_edit_blog(request, blog_id):
         blog.content = content
 
         blog.category = category
-
-        blog.featured_image = featured_image if featured_image else None
 
         blog.status = status
 
@@ -6421,11 +7400,46 @@ def doctor_delete_blog(request, blog_id):
 
 
 
+from .blog_summary import generate_blog_summary
+
+from django.views.decorators.http import require_POST
+
+@require_POST
+def blog_ai_summary(request, slug):
+    """Generate or retrieve AI summary for a blog post"""
+    if not request.user.is_authenticated or getattr(request.user, 'role', '') != 'patient':
+        return JsonResponse({'success': False, 'message': 'Unauthorized. Only logged-in patients can generate AI summaries.'}, status=403)
+        
+    blog = get_object_or_404(BlogPost, slug=slug, status='published', is_hidden=False)
+    
+    try:
+        result = generate_blog_summary(blog)
+        if result:
+            return JsonResponse({
+                'success': True,
+                'data': result
+            })
+        else:
+            return JsonResponse({
+                'success': False, 
+                'message': 'AI Quick Summary is temporarily unavailable. Please continue reading the full article.'
+            })
+    except Exception as e:
+        # Internal logging here is fine, but don't expose error to patient
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.error(f"Error generating AI summary for blog {slug}: {str(e)}")
+        
+        return JsonResponse({
+            'success': False, 
+            'message': 'AI Quick Summary is temporarily unavailable. Please continue reading the full article.'
+        })
+
 def blog_detail(request, slug):
 
     """Blog detail page - view full article"""
 
-    blog = get_object_or_404(BlogPost, slug=slug, status='published')
+    blog = get_object_or_404(BlogPost, slug=slug, status='published', is_hidden=False)
 
     
 
@@ -6439,7 +7453,7 @@ def blog_detail(request, slug):
 
     related_blogs = BlogPost.objects.filter(
 
-        status='published'
+        status='published', is_hidden=False
 
     ).filter(
 
@@ -6455,13 +7469,12 @@ def blog_detail(request, slug):
 
         'related_blogs': related_blogs,
 
-        'author_name': blog.author.user.get_full_name() or blog.author.user.username,
-
-        'author_specialty': blog.author.specialty,
+        'author_specialty': getattr(blog.author, 'specialization_values', [])[0] if getattr(blog.author, 'specialization_values', []) else '',
 
     }
 
     return render(request, 'home/blog_detail.html', context)
+
 
 
 

@@ -646,92 +646,7 @@ body {
     box-shadow: var(--shadow-md);
 }
 
-/* Chat Panel */
-.chat-container {
-    position: fixed;
-    right: -400px;
-    top: 80px;
-    width: 350px;
-    height: 60vh;
-    background: var(--white);
-    border-radius: 12px 0 0 12px;
-    box-shadow: var(--shadow-lg);
-    z-index: 1000;
-    transition: right 0.3s ease;
-    display: flex;
-    flex-direction: column;
-}
-
-.chat-container.show {
-    right: 20px;
-}
-
-.chat-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.chat-header h3 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text-dark);
-}
-
-.chat-close-btn {
-    background: none;
-    border: none;
-    color: var(--text-light);
-    cursor: pointer;
-    padding: 4px;
-    border-radius: 4px;
-    transition: var(--transition);
-}
-
-.chat-close-btn:hover {
-    color: var(--danger-color);
-}
-
-.chat-messages {
-    flex: 1;
-    padding: 16px 20px;
-    overflow-y: auto;
-    background: var(--light-gray);
-}
-
-.chat-input-container {
-    display: flex;
-    padding: 16px 20px;
-    border-top: 1px solid var(--border-color);
-    gap: 8px;
-}
-
-#chatInput {
-    flex: 1;
-    padding: 8px 12px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    font-size: 14px;
-    background: var(--white);
-    color: var(--text-dark);
-}
-
-.send-btn {
-    padding: 8px 12px;
-    background: var(--primary-color);
-    color: var(--white);
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: var(--transition);
-}
-
-.send-btn:hover {
-    background: var(--secondary-color);
-}
+/* Chat Panel CSS removed */
 
 /* Participants Panel */
 .participants-panel {
@@ -1399,7 +1314,6 @@ body {
 
 /* Mobile Responsive */
 @media (max-width: 768px) {
-    .chat-container,
     .participants-panel {
         width: 300px;
         height: 50vh;
@@ -1622,107 +1536,7 @@ body {
     font-size: 0.7rem;
 }
 
-/* Chat Container */
-.chat-container {
-    background: white;
-    border-radius: var(--border-radius-lg);
-    box-shadow: var(--shadow-md);
-    display: flex;
-    flex-direction: column;
-    transition: all 0.3s ease;
-}
-
-.chat-container.collapsed {
-    transform: translateX(100%);
-}
-
-.chat-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 15px;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.chat-header h3 {
-    margin: 0;
-    color: var(--text-primary);
-    font-size: 1.1rem;
-}
-
-.btn-toggle {
-    background: none;
-    border: none;
-    font-size: 1.2rem;
-    cursor: pointer;
-    padding: 5px;
-    border-radius: var(--border-radius);
-    transition: background 0.3s ease;
-}
-
-.btn-toggle:hover {
-    background: var(--light-gray);
-}
-
-.chat-messages {
-    flex: 1;
-    padding: 15px;
-    overflow-y: auto;
-    max-height: 400px;
-}
-
-.chat-message {
-    margin-bottom: 10px;
-    padding: 8px 12px;
-    border-radius: var(--border-radius);
-    word-wrap: break-word;
-}
-
-.chat-message.incoming {
-    background: var(--light-gray);
-    margin-right: 20px;
-}
-
-.chat-message.outgoing {
-    background: var(--primary-color);
-    color: var(--text-white);
-    margin-left: 20px;
-}
-
-.system-message {
-    background: var(--warning-color);
-    color: var(--text-white);
-    padding: 8px 12px;
-    border-radius: var(--border-radius);
-    margin-bottom: 10px;
-    font-size: 0.9rem;
-}
-
-.message-time {
-    font-size: 0.8rem;
-    opacity: 0.7;
-    margin-left: 5px;
-}
-
-.chat-input-container {
-    display: flex;
-    padding: 15px;
-    border-top: 1px solid var(--border-color);
-    gap: 10px;
-}
-
-.chat-input-container input {
-    flex: 1;
-    padding: 10px;
-    border: 1px solid var(--border-color);
-    border-radius: var(--border-radius);
-    font-size: 0.9rem;
-}
-
-.chat-input-container input:focus {
-    outline: none;
-    border-color: var(--primary-color);
-}
+/* Chat Container CSS removed */
 
 /* Notes Container */
 .notes-container {
@@ -1815,11 +1629,6 @@ body {
         grid-template-rows: auto 1fr auto;
     }
     
-    .chat-container {
-        grid-row: 3 / 4;
-        max-height: 300px;
-    }
-    
     .notes-container {
         grid-row: 4 / 5;
     }
@@ -1904,49 +1713,6 @@ body {
         height: 40px;
         font-size: 0.9rem;
     }
-    
-    .local-video {
-        width: 120px;
-        height: 90px;
-        bottom: 8px;
-        right: 8px;
-    }
-    
-    .chat-messages {
-        padding: 10px;
-        max-height: 250px;
-    }
-    
-    .chat-input-container {
-        padding: 10px;
-        gap: 8px;
-    }
-    
-    .notes-container {
-        padding: 15px;
-    }
-    
-    .modal-content {
-        padding: 15px;
-        width: 95%;
-    }
 }
 
 /* Scrollbar Styling */
-.chat-messages::-webkit-scrollbar {
-    width: 6px;
-}
-
-.chat-messages::-webkit-scrollbar-track {
-    background: var(--light-gray);
-    border-radius: 3px;
-}
-
-.chat-messages::-webkit-scrollbar-thumb {
-    background: var(--primary-color);
-    border-radius: 3px;
-}
-
-.chat-messages::-webkit-scrollbar-thumb:hover {
-    background: var(--secondary-color);
-}

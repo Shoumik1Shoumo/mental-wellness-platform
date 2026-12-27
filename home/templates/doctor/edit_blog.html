@@ -12,24 +12,12 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/doctor-edit-blog.css' %}">
     <link rel="stylesheet" href="{% static 'css/responsive-compact.css' %}">
+    <link rel="stylesheet" href="{% static 'css/blog-editor-toolbar.css' %}">
+    <script src="{% static 'js/blog-editor-toolbar.js' %}" defer></script>
 </head>
 <body>
     <!-- Navigation -->
-    <nav class="navbar">
-        <div class="container">
-            <a href="{% url 'doctor_dashboard' %}" class="navbar-brand"><span class="mindlift-logo">MindLift</span></a>
-            <button class="navbar-toggle" aria-label="Toggle navigation menu">
-                <span class="hamburger"></span>
-            </button>
-            <ul class="navbar-nav" id="navbarNav">
-                <li><a href="{% url 'doctor_dashboard' %}">Dashboard</a></li>
-                <li><a href="{% url 'doctor_appointments' %}">Appointments</a></li>
-                <li><a href="{% url 'doctor_schedule' %}">My Schedule</a></li>
-                <li><a href="{% url 'doctor_blog_management' %}">My Blogs</a></li>
-                <li><a href="{% url 'logout' %}">Logout</a></li>
-            </ul>
-        </div>
-    </nav>
+    {% include 'includes/doctor_navbar.html' %}
 
     <main class="main-content">
         <div class="blog-form-container">
@@ -89,14 +77,10 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="status">Status</label>
+                    <label>Status</label>
                     <div class="status-select">
-                        <select id="status" name="status">
-                            <option value="draft" {% if blog.status == 'draft' %}selected{% endif %}>Draft</option>
-                            <option value="published" {% if blog.status == 'published' %}selected{% endif %}>Published</option>
-                        </select>
                         <span class="status-badge status-{{ blog.status }}">
-                            Current: {{ blog.get_status_display }}
+                            Current Status: {{ blog.get_status_display }}
                         </span>
                     </div>
                 </div>
@@ -109,30 +93,41 @@
                     <div class="char-counter" id="excerptCounter">{{ blog.excerpt|length|default:0 }}/500</div>
                 </div>
 
-                <div class="form-group">
-                    <label for="featured_image">Featured Image URL</label>
-                    <input type="url" id="featured_image" name="featured_image"
-                           placeholder="https://example.com/image.jpg"
-                           value="{{ blog.featured_image|default:'' }}">
-                    <div class="help-text">Optional. Provide a URL to a relevant image for your blog.</div>
-                </div>
-
-                <div class="form-group">
+                <div class="form-group blog-editor-shell">
                     <label for="content">Blog Content *</label>
+                    <div class="blog-editor-toolbar">
+                        <button type="button" class="blog-toolbar-button" data-action="bold" title="Bold (Ctrl+B)" aria-label="Bold selected text">
+                            <i class="fas fa-bold"></i>
+                        </button>
+                        <button type="button" class="blog-toolbar-button" data-action="bullet-list" title="Bulleted list" aria-label="Create bulleted list">
+                            <i class="fas fa-list-ul"></i> • List
+                        </button>
+                        <button type="button" class="blog-toolbar-button" data-action="numbered-list" title="Numbered list" aria-label="Create numbered list">
+                            <i class="fas fa-list-ol"></i> 1. List
+                        </button>
+                    </div>
                     <textarea id="content" name="content" class="content-editor" rows="20" required
                               placeholder="Write your blog content here...">{{ blog.content }}</textarea>
                     <div class="help-text">Write detailed, helpful content for your readers. Be professional and empathetic.</div>
                 </div>
 
                 <div class="btn-group">
-                    <a href="{% url 'doctor_blog_management' %}" class="btn btn-secondary">
+                    <a href="{% url 'doctor_blog_management' %}" class="btn btn-cancel">
                         <i class="fas fa-times"></i> Cancel
                     </a>
-                    <button type="submit" name="status" value="draft" class="btn btn-secondary" id="saveDraftBtn">
-                        <i class="fas fa-save"></i> Save as Draft
+                    <button type="submit" name="status" value="draft" class="btn {% if blog.status == 'published' %}btn-unpublish{% else %}btn-draft{% endif %}" id="saveDraftBtn">
+                        {% if blog.status == 'published' %}
+                            <i class="fas fa-eye-slash"></i> Unpublish to Draft
+                        {% else %}
+                            <i class="fas fa-save"></i> Save Draft
+                        {% endif %}
                     </button>
                     <button type="submit" name="status" value="published" class="btn btn-primary" id="publishBtn">
-                        <i class="fas fa-save"></i> Update Blog
+                        {% if blog.status == 'draft' %}
+                            <i class="fas fa-paper-plane"></i> Publish Blog
+                        {% else %}
+                            <i class="fas fa-save"></i> Save Changes
+                        {% endif %}
                     </button>
                 </div>
             </form>
@@ -156,14 +151,6 @@
             
             // Add event listener
             excerptTextarea.addEventListener('input', updateCharCounter);
-            
-            // Status change handler
-            const statusSelect = document.getElementById('status');
-            statusSelect.addEventListener('change', function() {
-                const statusBadge = document.querySelector('.status-badge');
-                statusBadge.className = `status-badge status-${this.value}`;
-                statusBadge.textContent = `Current: ${this.options[this.selectedIndex].text}`;
-            });
             
             // Add focus effects
             const inputs = document.querySelectorAll('input, select, textarea');

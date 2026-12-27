@@ -11,8 +11,52 @@
     color: transparent;
     display: inline-block;
     transition: transform .2s ease, opacity .2s ease;
+    border: none !important;
+    box-shadow: none !important;
+    text-decoration: none !important;
 }
+
+.mindlift-logo-container {
+    display: flex; 
+    flex-direction: column; 
+    line-height: 1; 
+    border: none !important; 
+    outline: none !important; 
+    box-shadow: none !important;
+    text-decoration: none !important;
+}
+
+.mindlift-logo-container small {
+    font-size: 0.65rem; 
+    color: #64748b; 
+    font-weight: 700; 
+    letter-spacing: 1px; 
+    border: none !important; 
+    outline: none !important; 
+    box-shadow: none !important;
+    text-decoration: none !important;
+}
+
 .mindlift-logo:hover {
     transform: translateY(-1px);
     opacity: .9;
+    border: none !important;
+    text-decoration: none !important;
+}
+
+/* Ensure no anchor border leak */
+a.navbar-brand {
+    border: none !important;
+    border-bottom: none !important;
+    text-decoration: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+a.navbar-brand:hover, a.navbar-brand:focus, a.navbar-brand:active {
+    border: none !important;
+    border-bottom: none !important;
+    text-decoration: none !important;
+    outline: none !important;
+    box-shadow: none !important;
 }

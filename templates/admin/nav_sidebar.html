@@ -4,7 +4,6 @@
     <div class="sidebar-section-title">Care Console</div>
     <div class="sidebar-quick-links primary-links">
         <a href="{% url 'admin_dashboard' %}" data-icon="D">Dashboard</a>
-        <a href="{% url 'admin:index' %}" data-icon="M">Model Console</a>
     </div>
 
     <label class="sidebar-filter-label" for="nav-filter">Search Admin</label>
@@ -13,7 +12,8 @@
     <div class="sidebar-section-title">User Management</div>
     <div class="sidebar-quick-links">
         <a href="/admin/home/user/" data-icon="U">Users</a>
-        <a href="/admin/home/user/add/" data-icon="+">Add User</a>
+        <a href="/admin/home/user/add/" data-icon="+">Add Patient</a>
+        <a href="/admin/home/user/add/?role=admin" data-icon="A">Add Admin</a>
         <a href="/admin/users/" data-icon="R">User Report</a>
     </div>
 
@@ -80,8 +80,8 @@
         </div>
     {% endif %}
 
-    <details class="sidebar-model-console">
+    <!-- <details class="sidebar-model-console">
         <summary>All Registered Models</summary>
         {% include 'admin/app_list.html' with app_list=available_apps show_changelinks=False %}
-    </details>
+    </details> -->
 </nav>

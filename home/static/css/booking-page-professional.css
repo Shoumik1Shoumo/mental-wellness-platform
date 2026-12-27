@@ -113,7 +113,7 @@
 
 .checkout-progress {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 24px;
     padding: 14px;
@@ -138,6 +138,10 @@
     color: var(--primary-color);
 }
 
+.checkout-step.completed {
+    color: var(--primary-color);
+}
+
 .step-dot {
     width: 28px;
     height: 28px;
@@ -151,6 +155,11 @@
 }
 
 .checkout-step.active .step-dot {
+    background: var(--gradient-primary);
+    color: var(--white);
+}
+
+.checkout-step.completed .step-dot {
     background: var(--gradient-primary);
     color: var(--white);
 }
@@ -993,8 +1002,8 @@
 }
 
 .payment-icon {
-    width: 50px;
-    height: 50px;
+    width: 70px;
+    height: 70px;
     border-radius: 8px;
     display: flex;
     align-items: center;
@@ -1004,6 +1013,12 @@
     background: var(--white);
     border: 1px solid var(--border-color);
     padding: 5px;
+}
+
+.payment-icon img {
+    width: 60px;
+    height: 60px;
+    object-fit: contain;
 }
 
 .card-icon {

@@ -56,11 +56,18 @@
         {% endif %}
 
         <div class="checkout-progress" aria-label="Checkout progress">
-            <div class="checkout-step active"><span class="step-dot">1</span><span>Schedule</span></div>
-            <div class="checkout-step active"><span class="step-dot">2</span><span>Method</span></div>
-            <div class="checkout-step active"><span class="step-dot">3</span><span>Details</span></div>
-            <div class="checkout-step active"><span class="step-dot">4</span><span>OTP</span></div>
-            <div class="checkout-step"><span class="step-dot">5</span><span>Success</span></div>
+            <div class="checkout-step completed">
+                <span class="step-dot"><i class="fas fa-check"></i></span>
+                <span>Booking Details</span>
+            </div>
+            <div class="checkout-step active">
+                <span class="step-dot">2</span>
+                <span>OTP Verification</span>
+            </div>
+            <div class="checkout-step">
+                <span class="step-dot">3</span>
+                <span>Confirmed</span>
+            </div>
         </div>
 
         <div class="payment-content">
@@ -139,7 +146,7 @@
                 {% if payment_test_mode %}
                 <div class="testing-mode-banner">
                     <i class="fas fa-flask"></i>
-                    TESTING MODE: Use OTP {{ payment_test_otp }}.
+                    An OTP will be sent to your email for verification.
                 </div>
                 {% endif %}
 
@@ -147,40 +154,62 @@
                     {% csrf_token %}
                     <div class="payment-detail-panel">
                         <div class="form-group">
-                            <label for="otp_code" class="form-label">
-                                <i class="fas fa-message"></i>
-                                OTP Code
+                            <label for="otp_email" class="form-label">
+                                <i class="fas fa-envelope"></i>
+                                Email Address
                             </label>
-                            <input type="text"
-                                   id="otp_code"
-                                   name="otp_code"
+                            <input type="email"
+                                   id="otp_email"
+                                   name="otp_email"
                                    class="form-control"
-                                   placeholder="123456"
-                                   maxlength="6"
-                                   inputmode="numeric"
-                                   autocomplete="one-time-code"
+                                   placeholder="user@gmail.com"
                                    required>
-                            <small class="form-help">In testing mode, the fixed test OTP is accepted.</small>
+                            <small class="form-help">OTP and booking confirmation will be sent to this email. Your payment receipt can be downloaded after confirmation.</small>
+                        </div>
+                        
+                        <div class="form-actions" id="sendOtpAction">
+                             <button type="button" class="btn-base btn-primary" id="sendOtpBtn">
+                                 <i class="fas fa-paper-plane"></i> Send OTP
+                             </button>
                         </div>
 
-                        {% if wallet_method %}
-                        <div class="form-group">
-                            <label for="wallet_pin" class="form-label">
-                                <i class="fas fa-lock"></i>
-                                {{ payment_method_label }} PIN
-                            </label>
-                            <input type="password"
-                                   id="wallet_pin"
-                                   name="wallet_pin"
-                                   class="form-control"
-                                   placeholder="4 to 6 digit PIN"
-                                   maxlength="6"
-                                   inputmode="numeric"
-                                   autocomplete="off"
-                                   required>
-                            <small class="form-help">PIN is validated for format only and is never stored.</small>
+                        <div id="otpSection" style="display: none;">
+                            <div class="form-group">
+                                <label for="otp_code" class="form-label">
+                                    <i class="fas fa-message"></i>
+                                    OTP Code
+                                </label>
+                                <input type="text"
+                                       id="otp_code"
+                                       name="otp_code"
+                                       class="form-control"
+                                       placeholder="Enter OTP code"
+                                       maxlength="6"
+                                       inputmode="numeric"
+                                       autocomplete="one-time-code"
+                                       >
+                                <small class="form-help">Enter the 6-digit code sent to your email.</small>
+                            </div>
+    
+                            {% if wallet_method %}
+                            <div class="form-group">
+                                <label for="wallet_pin" class="form-label">
+                                    <i class="fas fa-lock"></i>
+                                    {{ payment_method_label }} PIN
+                                </label>
+                                <input type="password"
+                                       id="wallet_pin"
+                                       name="wallet_pin"
+                                       class="form-control"
+                                       placeholder="4 to 6 digit PIN"
+                                       maxlength="6"
+                                       inputmode="numeric"
+                                       autocomplete="off"
+                                       required>
+                                <small class="form-help">PIN is validated for format only and is never stored.</small>
+                            </div>
+                            {% endif %}
                         </div>
-                        {% endif %}
                     </div>
 
                     <div class="security-info">
@@ -194,7 +223,7 @@
                         </div>
                     </div>
 
-                    <div class="form-actions">
+                    <div class="form-actions" id="submitAction" style="display: none;">
                         <a href="{% url 'book_appointment' doctor.id %}" class="btn-base btn-outline">
                             <i class="fas fa-arrow-left"></i> Back
                         </a>
@@ -217,6 +246,74 @@
                     });
                 }
             });
+
+            const sendOtpBtn = document.getElementById('sendOtpBtn');
+            const otpEmailInput = document.getElementById('otp_email');
+            const otpSection = document.getElementById('otpSection');
+            const otpCodeInput = document.getElementById('otp_code');
+            const submitAction = document.getElementById('submitAction');
+            const sendOtpAction = document.getElementById('sendOtpAction');
+            
+            if (sendOtpBtn) {
+                sendOtpBtn.addEventListener('click', function() {
+                    const email = otpEmailInput.value;
+                    if (!email) {
+                        alert('Please enter an email address first.');
+                        return;
+                    }
+                    
+                    // Simple email validation
+                    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                    if (!emailRegex.test(email)) {
+                        alert('Please enter a valid email address.');
+                        return;
+                    }
+                    
+                    sendOtpBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+                    sendOtpBtn.disabled = true;
+                    otpEmailInput.readOnly = true;
+
+                    const csrfTokenInput = document.querySelector('[name=csrfmiddlewaretoken]');
+                    const token = csrfTokenInput ? csrfTokenInput.value : '{{ csrf_token }}';
+
+                    fetch("{% url 'send_payment_otp' payment.id %}", {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': token,
+                            'Accept': 'application/json'
+                        },
+                        body: JSON.stringify({ email: email })
+                    })
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error(`HTTP error! status: ${response.status}`);
+                        }
+                        return response.json();
+                    })
+                    .then(data => {
+                        if (data.success) {
+                            if (otpSection) otpSection.style.display = 'block';
+                            if (submitAction) submitAction.style.display = 'flex';
+                            if (sendOtpAction) sendOtpAction.style.display = 'none';
+                            if (otpCodeInput) otpCodeInput.required = true;
+                            alert(data.message || 'OTP sent successfully!');
+                        } else {
+                            sendOtpBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Send OTP';
+                            sendOtpBtn.disabled = false;
+                            otpEmailInput.readOnly = false;
+                            alert(data.error || 'Failed to send OTP.');
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        sendOtpBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Send OTP';
+                        sendOtpBtn.disabled = false;
+                        otpEmailInput.readOnly = false;
+                        alert('An error occurred. Please try again.');
+                    });
+                });
+            }
 
             const form = document.getElementById('otpPaymentForm');
             if (form) {

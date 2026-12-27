@@ -1,0 +1,454 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/mindlift-logo.css' %}" />
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Assign Task | MindLift</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/doctor-dashboard.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/mobile-navbar.css' %}" />
+    <link
+      rel="stylesheet"
+      href="{% static 'css/doctor-dashboard-modals.css' %}"
+    />
+    <script src="{% static 'js/mobile-navbar.js' %}" defer></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <link rel="stylesheet" href="{% static 'css/responsive-compact.css' %}" />
+    <style>
+      .assign-task-container {
+        max-width: 600px;
+        margin: 40px auto;
+        background: var(--white);
+        border-radius: 15px;
+        padding: 30px;
+        border: 2px solid rgba(8, 161, 247, 0.1);
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+      }
+      .assign-task-header {
+        text-align: center;
+        margin-bottom: 30px;
+      }
+      .assign-task-header h1 {
+        font-size: 1.8rem;
+        color: var(--text-dark);
+        margin-bottom: 10px;
+      }
+      .assign-task-header p {
+        color: var(--text-light);
+        font-size: 1rem;
+      }
+      .patient-context-card {
+        background: rgba(8, 161, 247, 0.05);
+        border-radius: 10px;
+        padding: 15px 20px;
+        margin-bottom: 25px;
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        border: 1px solid rgba(8, 161, 247, 0.1);
+      }
+      .patient-context-card i {
+        font-size: 2rem;
+        color: var(--primary-color);
+      }
+      .patient-context-info {
+        display: flex;
+        flex-direction: column;
+      }
+      .patient-context-label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        color: var(--text-light);
+        font-weight: 600;
+        letter-spacing: 0.5px;
+      }
+      .patient-context-name {
+        font-size: 1.2rem;
+        font-weight: 600;
+        color: var(--text-dark);
+      }
+      .patient-context-email {
+        font-size: 0.9rem;
+        color: var(--text-light);
+      }
+      .form-group {
+        margin-bottom: 20px;
+      }
+      .form-label {
+        display: block;
+        font-weight: 500;
+        color: var(--text-dark);
+        margin-bottom: 8px;
+      }
+      .form-control {
+        width: 100%;
+        padding: 12px 15px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        font-size: 1rem;
+        color: var(--text-dark);
+        transition: all 0.3s ease;
+        font-family: 'Inter', sans-serif;
+      }
+      .form-control:focus {
+        outline: none;
+        border-color: var(--primary-color);
+        box-shadow: 0 0 0 3px rgba(8, 161, 247, 0.1);
+      }
+      textarea.form-control {
+        resize: vertical;
+        min-height: 100px;
+      }
+      .row {
+        display: flex;
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .col {
+        flex: 1;
+      }
+      @media (max-width: 576px) {
+        .row {
+          flex-direction: column;
+          gap: 0;
+        }
+        .col {
+          margin-bottom: 20px;
+        }
+        .col:last-child {
+          margin-bottom: 0;
+        }
+      }
+      .form-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 15px;
+        margin-top: 30px;
+        padding-top: 20px;
+        border-top: 1px solid #e2e8f0;
+      }
+      .btn {
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-weight: 500;
+        font-size: 1rem;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        font-family: 'Inter', sans-serif;
+        text-decoration: none;
+        display: inline-block;
+      }
+      .btn-primary {
+        background-color: var(--primary-color);
+        color: white;
+        border: none;
+      }
+      .btn-primary:hover {
+        background-color: #068cd6;
+        transform: translateY(-1px);
+      }
+      .btn-secondary {
+        background-color: transparent;
+        color: var(--text-dark);
+        border: 1px solid #e2e8f0;
+      }
+      .btn-secondary:hover {
+        background-color: #f8fafc;
+      }
+      .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-light);
+        text-decoration: none;
+        margin-bottom: 20px;
+        font-weight: 500;
+        transition: color 0.3s ease;
+      }
+      .back-link:hover {
+        color: var(--primary-color);
+      }
+      .duration-wrapper {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .duration-input {
+        width: 80px;
+      }
+      .duration-label {
+        color: var(--text-dark);
+        font-weight: 500;
+      }
+      .form-note {
+        display: block;
+        margin-top: 5px;
+        font-size: 0.85rem;
+        color: var(--text-light);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Navigation -->
+    {% include 'includes/doctor_navbar.html' %}
+
+    <!-- Dashboard Content -->
+    <main class="dashboard-container">
+      <div class="container">
+        <a href="{% url 'doctor_patient_record' patient_id=patient.id %}" class="back-link">
+          <i class="fas fa-arrow-left"></i> Back to Patient
+        </a>
+
+        <div class="assign-task-container">
+          <div class="assign-task-header">
+            <h1>Assign Follow-up Task</h1>
+            <p>Create a structured activity for the patient's ongoing care.</p>
+          </div>
+
+          <div class="patient-context-card">
+            <i class="fas fa-user-circle"></i>
+            <div class="patient-context-info">
+              <span class="patient-context-label">Patient</span>
+              <span class="patient-context-name">{{ patient.get_full_name|default:patient.username }}</span>
+              {% if patient.email %}
+              <span class="patient-context-email">{{ patient.email }}</span>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if messages %}
+            {% for message in messages %}
+              <div class="alert alert-{{ message.tags }}" style="padding: 15px; margin-bottom: 20px; border-radius: 8px; background-color: {% if message.tags == 'error' %}#fee2e2{% else %}#e0f2fe{% endif %}; color: {% if message.tags == 'error' %}#991b1b{% else %}#0369a1{% endif %}; border: 1px solid {% if message.tags == 'error' %}#f87171{% else %}#7dd3fc{% endif %};">
+                {{ message }}
+              </div>
+            {% endfor %}
+          {% endif %}
+          
+          <div class="suggested-tasks-section" style="margin-bottom: 30px;">
+            <h3 style="font-size: 1.2rem; color: var(--text-dark); margin-bottom: 15px;">Suggested Tasks</h3>
+            <div class="category-filters" style="display: flex; gap: 10px; margin-bottom: 15px; overflow-x: auto; padding-bottom: 5px;">
+              <button type="button" class="btn btn-secondary category-btn active" data-category="all" style="padding: 5px 10px; font-size: 0.85rem; border-radius: 20px;">All</button>
+              <button type="button" class="btn btn-secondary category-btn" data-category="physical" style="padding: 5px 10px; font-size: 0.85rem; border-radius: 20px;">Physical</button>
+              <button type="button" class="btn btn-secondary category-btn" data-category="diet" style="padding: 5px 10px; font-size: 0.85rem; border-radius: 20px;">Diet</button>
+              <button type="button" class="btn btn-secondary category-btn" data-category="medical" style="padding: 5px 10px; font-size: 0.85rem; border-radius: 20px;">Medical</button>
+              <button type="button" class="btn btn-secondary category-btn" data-category="mental" style="padding: 5px 10px; font-size: 0.85rem; border-radius: 20px;">Mental</button>
+              <button type="button" class="btn btn-secondary category-btn" data-category="lifestyle" style="padding: 5px 10px; font-size: 0.85rem; border-radius: 20px;">Lifestyle</button>
+            </div>
+            
+            <div id="suggestedTasksList" style="display: flex; flex-direction: column; gap: 10px; max-height: 250px; overflow-y: auto; padding-right: 5px;">
+              <!-- Templates will be loaded here via JS -->
+              <p class="text-light" style="font-size: 0.9rem;">Loading suggested tasks...</p>
+            </div>
+          </div>
+          
+          <div style="display: flex; align-items: center; margin: 20px 0;">
+            <div style="flex: 1; height: 1px; background-color: #e2e8f0;"></div>
+            <span style="padding: 0 15px; color: var(--text-light); font-size: 0.9rem; font-weight: 500;">OR</span>
+            <div style="flex: 1; height: 1px; background-color: #e2e8f0;"></div>
+          </div>
+          
+          <h3 style="font-size: 1.2rem; color: var(--text-dark); margin-bottom: 15px;">Task Details</h3>
+
+          <form method="post" id="assignTaskForm">
+            {% csrf_token %}
+            <input type="hidden" name="source" id="taskSource" value="custom">
+            
+            <div class="form-group">
+              <label class="form-label">Task Title *</label>
+              <input type="text" name="title" id="taskTitle" class="form-control" placeholder="e.g. Practice a 10-minute breathing exercise" required>
+            </div>
+            
+            <div class="form-group">
+              <label class="form-label">Instructions *</label>
+              <textarea name="description" id="taskDescription" class="form-control" placeholder="Describe what the patient should do..." required></textarea>
+            </div>
+            
+            <div class="row">
+              <div class="col">
+                <div class="form-group">
+                  <label class="form-label">Category</label>
+                  <select name="category" id="taskCategory" class="form-control">
+                    <option value="mental">Mental Wellness</option>
+                    <option value="physical">Physical Activity</option>
+                    <option value="diet">Nutrition & Diet</option>
+                    <option value="medical">Medical Monitoring</option>
+                    <option value="lifestyle">Lifestyle Habits</option>
+                  </select>
+                </div>
+              </div>
+              <div class="col">
+                <div class="col">
+                <div class="form-group">
+                  <label class="form-label">Priority</label>
+                  <select name="priority" id="taskPriority" class="form-control">
+                    <option value="low">Low</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            
+            <div class="form-group">
+              <label class="form-label">Duration</label>
+              <div class="duration-wrapper">
+                <input name="duration_days" id="taskDuration" type="number" class="form-control duration-input" value="7" min="1" max="60" required>
+                <span class="duration-label">days</span>
+              </div>
+              <span class="form-note">This task will appear on the patient's dashboard.</span>
+            </div>
+            
+            <div class="form-actions">
+              <a href="{% url 'doctor_patient_record' patient_id=patient.id %}" class="btn btn-secondary">Cancel</a>
+              <button type="submit" class="btn btn-primary">Assign Task</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <div class="container">
+        <div class="footer-content">
+          <h3>MindLift</h3>
+          <p>Your compassionate partner in mental health care</p>
+        </div>
+      </div>
+    </footer>
+    
+    <script>
+      document.addEventListener('DOMContentLoaded', () => {
+        // Load task templates from API
+        fetch('/api/health-task-templates/')
+          .then(response => response.json())
+          .then(data => {
+            const listContainer = document.getElementById('suggestedTasksList');
+            if (data.success && data.templates && data.templates.length > 0) {
+              listContainer.innerHTML = ''; // Clear loading text
+              
+              data.templates.forEach(template => {
+                const item = document.createElement('div');
+                item.className = 'suggested-task-item';
+                item.dataset.category = template.category;
+                
+                // Keep the JSON data on the element for easy access
+                item.dataset.taskInfo = JSON.stringify({
+                  title: template.title,
+                  description: template.description,
+                  category: template.category,
+                  duration: template.default_duration || 7
+                });
+                
+                item.style.cssText = `
+                  display: flex; 
+                  justify-content: space-between; 
+                  align-items: center; 
+                  padding: 12px 15px; 
+                  background: #f8fafc; 
+                  border: 1px solid #e2e8f0; 
+                  border-radius: 8px;
+                `;
+                
+                item.innerHTML = `
+                  <div style="flex: 1;">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                      <h4 style="margin: 0; font-size: 1rem; color: var(--text-dark);">${template.title}</h4>
+                      <span style="font-size: 0.7rem; padding: 2px 8px; background: rgba(8, 161, 247, 0.1); color: var(--primary-color); border-radius: 10px; text-transform: capitalize;">${template.category}</span>
+                    </div>
+                    <p style="margin: 0; font-size: 0.85rem; color: var(--text-light);">${template.description}</p>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-use-task" style="padding: 6px 12px; font-size: 0.85rem; white-space: nowrap; margin-left: 15px;">Use Task</button>
+                `;
+                
+                // Add event listener to the "Use Task" button
+                item.querySelector('.btn-use-task').addEventListener('click', () => {
+                  useSuggestedTask(item.dataset.taskInfo);
+                });
+                
+                listContainer.appendChild(item);
+              });
+            } else {
+              listContainer.innerHTML = '<p class="text-light">No suggested tasks available.</p>';
+            }
+          })
+          .catch(error => {
+            console.error('Error loading task templates:', error);
+            document.getElementById('suggestedTasksList').innerHTML = '<p class="text-light" style="color: #ef4444;">Failed to load suggested tasks.</p>';
+          });
+          
+        // Category filtering
+        const categoryBtns = document.querySelectorAll('.category-btn');
+        categoryBtns.forEach(btn => {
+          btn.addEventListener('click', function() {
+            // Update active state
+            categoryBtns.forEach(b => b.classList.remove('active', 'btn-primary'));
+            categoryBtns.forEach(b => b.classList.add('btn-secondary'));
+            this.classList.remove('btn-secondary');
+            this.classList.add('active', 'btn-primary');
+            
+            // Filter items
+            const selectedCategory = this.dataset.category;
+            const taskItems = document.querySelectorAll('.suggested-task-item');
+            
+            taskItems.forEach(item => {
+              if (selectedCategory === 'all' || item.dataset.category === selectedCategory) {
+                item.style.display = 'flex';
+              } else {
+                item.style.display = 'none';
+              }
+            });
+          });
+        });
+        
+        // Setup initial active button styles
+        const initialActiveBtn = document.querySelector('.category-btn.active');
+        if (initialActiveBtn) {
+          initialActiveBtn.classList.remove('btn-secondary');
+          initialActiveBtn.classList.add('btn-primary');
+        }
+      });
+      
+      function useSuggestedTask(taskJsonStr) {
+        try {
+          const taskData = JSON.parse(taskJsonStr);
+          
+          document.getElementById('taskTitle').value = taskData.title;
+          document.getElementById('taskDescription').value = taskData.description;
+          document.getElementById('taskCategory').value = taskData.category;
+          document.getElementById('taskDuration').value = taskData.duration;
+          document.getElementById('taskPriority').value = 'medium';
+          document.getElementById('taskSource').value = 'template';
+          
+          // Flash the form to indicate it was updated
+          const form = document.getElementById('assignTaskForm');
+          form.style.transition = 'box-shadow 0.3s ease';
+          form.style.boxShadow = '0 0 0 4px rgba(8, 161, 247, 0.2)';
+          form.style.borderRadius = '8px';
+          
+          setTimeout(() => {
+            form.style.boxShadow = 'none';
+          }, 800);
+          
+          // Scroll to form if needed
+          form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (e) {
+          console.error("Error applying task data:", e);
+        }
+      }
+      
+      // Form submission handling removed auto-source modification
+    </script>
+  </body>
+</html>

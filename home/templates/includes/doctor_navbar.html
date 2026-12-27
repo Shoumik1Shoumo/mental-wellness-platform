@@ -1,0 +1,34 @@
+<!-- Doctor Navigation -->
+<nav class="navbar" role="navigation" aria-label="Main navigation">
+  <div class="container">
+    <a
+      href="{% url 'doctor_dashboard' %}"
+      class="navbar-brand"
+      aria-label="MindLift Home"
+      style="display: flex; align-items: center;"
+    >
+      <div style="display: flex; flex-direction: column; line-height: 1;">
+          <span class="mindlift-logo" style="color: var(--primary-color);">MindLift</span>
+          <small style="color: var(--text-dark); font-weight: 500;">PROFESSIONAL</small>
+      </div>
+    </a>
+    <button class="navbar-toggle" aria-label="Toggle navigation menu" style="border: none !important;">
+      <span class="hamburger"></span>
+    </button>
+    <ul class="navbar-nav" id="navbarNav">
+      <li>
+        <a href="{% url 'doctor_dashboard' %}" aria-label="Dashboard" {% if request.resolver_match.url_name == 'doctor_dashboard' %}class="active"{% endif %}>Dashboard</a>
+      </li>
+      <li>
+        <a href="{% url 'doctor_appointments' %}" aria-label="Appointments" {% if request.resolver_match.url_name == 'doctor_appointments' %}class="active"{% endif %}>Appointments</a>
+      </li>
+      <li>
+        <a href="{% url 'doctor_schedule' %}" aria-label="My Schedule" {% if request.resolver_match.url_name == 'doctor_schedule' %}class="active"{% endif %}>My Schedule</a>
+      </li>
+      <li>
+        <a href="{% url 'doctor_blog_management' %}" aria-label="My Blogs" {% if request.resolver_match.url_name == 'doctor_blog_management' %}class="active"{% endif %}>My Blogs</a>
+      </li>
+      <li><a href="{% url 'logout' %}" aria-label="Logout">Logout</a></li>
+    </ul>
+  </div>
+</nav>

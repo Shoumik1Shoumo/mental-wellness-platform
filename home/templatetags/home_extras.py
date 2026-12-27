@@ -1,6 +1,15 @@
 from django import template
+from home.blog_formatting import render_blog_content as format_blog_content
 
 register = template.Library()
+
+
+@register.filter(name='render_blog_content')
+def render_blog_content_filter(value):
+    """
+    Renders blog content using the shared formatter.
+    """
+    return format_blog_content(value)
 
 
 @register.filter
@@ -16,6 +25,7 @@ def category_icon(category_key):
         'self-care': 'heart',
         'stress': 'bolt',
         'sleep': 'bed',
+        'mental-health': 'brain',
         'nutrition': 'apple-alt',
         'exercise': 'running',
         'relationships': 'users',

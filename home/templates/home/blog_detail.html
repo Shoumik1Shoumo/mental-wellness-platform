@@ -1,11 +1,12 @@
 {% load static %}
+{% load home_extras %}
 <link rel="stylesheet" href="{% static 'css/mindlift-logo.css' %}">
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ blog.title }} | Mental Wellness Blog</title>
+    <title>{{ blog.title }} | MindLift Blog</title>
     <meta name="description" content="{{ blog.excerpt }}">
     <link rel="stylesheet" href="{% static 'css/main.css' %}">
     <link rel="stylesheet" href="{% static 'css/mobile-navbar.css' %}">
@@ -240,17 +241,18 @@
                         <li><a href="{% url 'assessment' %}">Assessment</a></li>
                         <li><a href="{% url 'doctors_list' %}">Doctors</a></li>
                         <li><a href="{% url 'patient_appointments' %}">Appointments</a></li>
+                        <li><a href="{% url 'blogs' %}">Blogs</a></li>
                     {% elif user.role == 'doctor' %}
                         <li><a href="{% url 'doctor_dashboard' %}">Dashboard</a></li>
                     {% elif user.role == 'admin' %}
                         <li><a href="{% url 'admin_dashboard' %}">Dashboard</a></li>
                     {% endif %}
-                    <li><a href="{% url 'blogs' %}" class="active">Blogs</a></li>
                     <li><a href="{% url 'about' %}">About Us</a></li>
                     <li><a href="{% url 'logout' %}">Logout</a></li>
                 {% else %}
                     <li><a href="{% url 'home' %}">Home</a></li>
-                    <li><a href="{% url 'blogs' %}" class="active">Blogs</a></li>
+                    <li><a href="{% url 'home' %}#find-doctors">Find Doctors</a></li>
+                    <li><a href="{% url 'blogs' %}">Blogs</a></li>
                     <li><a href="{% url 'about' %}">About Us</a></li>
                     <li><a href="{% url 'login' %}">Login</a></li>
                     <li><a href="{% url 'register' %}">Register</a></li>
@@ -260,9 +262,15 @@
     </nav>
 
     <main class="blog-detail-container">
+        {% if user.is_authenticated and user.role == 'doctor' %}
+        <a href="{% url 'doctor_blog_management' %}" class="back-btn">
+            <i class="fas fa-arrow-left"></i> Back to My Blogs
+        </a>
+        {% else %}
         <a href="{% url 'blogs' %}" class="back-btn">
             <i class="fas fa-arrow-left"></i> Back to Blogs
         </a>
+        {% endif %}
 
         <article class="blog-article">
             <header class="blog-header">
@@ -276,26 +284,223 @@
                 </div>
 
                 <div class="author-info">
-                    <div class="author-avatar">
-                        <i class="fas fa-user-md"></i>
-                    </div>
-                    <div class="author-details">
-                        <h4>Dr. {{ author_name }}</h4>
-                        <p>{{ author_specialty }}</p>
-                    </div>
+                <div class="author-avatar">
+                    <i class="fas fa-user-md"></i>
                 </div>
-            </header>
+                <div class="author-details">
+                    <h4>{{ blog.author.name }}</h4>
+                    <p>{{ author_specialty }}</p>
+                </div>
+            </div>
+        </header>
 
-            {% if blog.featured_image %}
+
+
+        {% if blog.featured_image %}
             <img src="{{ blog.featured_image }}" alt="{{ blog.title }}" class="featured-image">
             {% endif %}
 
+            {% if user.is_authenticated and user.role == 'patient' %}
+            <!-- AI Quick Summary Feature for Patients -->
+            <div class="ai-summary-container" style="margin: 2rem 0; padding: 1.5rem; background: #f0f9ff; border-radius: 12px; border-left: 4px solid #08a1f7; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
+                <button id="ai-summary-btn" class="ai-summary-btn" style="background: linear-gradient(135deg, #08a1f7, #00d4ff); color: white; border: none; padding: 10px 20px; border-radius: 20px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: transform 0.2s, box-shadow 0.2s;">
+                    <span>✨</span> AI Quick Summary
+                </button>
+                
+                <div id="ai-summary-loading" style="display: none; margin-top: 1rem; color: #08a1f7; font-weight: 600; align-items: center; gap: 10px;">
+                    <i class="fas fa-spinner fa-spin"></i> Summarizing article...
+                </div>
+                
+                <div id="ai-summary-content" style="display: none; margin-top: 1.5rem;">
+                    <h3 style="color: #08a1f7; margin-top: 0; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 8px;">
+                        <span>✨</span> AI Quick Summary
+                    </h3>
+                    <p id="ai-summary-text" style="color: #333; line-height: 1.6; margin-bottom: 1.5rem; font-size: 1.05rem;"></p>
+                    
+                    <h4 style="color: #444; margin-bottom: 0.75rem; font-size: 1.1rem;">Key Takeaways</h4>
+                    <ul id="ai-summary-takeaways" style="padding-left: 1.5rem; color: #444; margin-bottom: 1.5rem; list-style-type: disc;">
+                        <!-- List items will be injected here safely via JS -->
+                    </ul>
+                    
+                    <p style="font-size: 0.85rem; color: #777; margin: 0; font-style: italic; border-top: 1px solid #ddd; padding-top: 0.75rem;">
+                        AI-generated summary of this article. Read the full article for complete context.
+                    </p>
+                </div>
+            </div>
+            
+            {% csrf_token %}
+            <script>
+                document.addEventListener('DOMContentLoaded', function() {
+                    const btn = document.getElementById('ai-summary-btn');
+                    if (!btn) return;
+
+                    const loading = document.getElementById('ai-summary-loading');
+                    const content = document.getElementById('ai-summary-content');
+                    const summaryText = document.getElementById('ai-summary-text');
+                    const takeawaysList = document.getElementById('ai-summary-takeaways');
+                    
+                    let summaryLoaded = false;
+                    let summaryRequest = null;
+                    let summaryData = null;
+
+                    function loadAiSummary() {
+                        if (summaryData) {
+                            return Promise.resolve(summaryData);
+                        }
+
+                        if (summaryRequest) {
+                            return summaryRequest;
+                        }
+
+                        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+                        
+                        summaryRequest = fetch('{% url "blog_ai_summary" blog.slug %}', {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRFToken': csrfToken,
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json'
+                            }
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success && data.data) {
+                                summaryData = data;
+                            } else {
+                                summaryData = null;
+                            }
+                            return data;
+                        })
+                        .catch(error => {
+                            summaryData = null;
+                            throw error;
+                        })
+                        .finally(() => {
+                            summaryRequest = null;
+                        });
+
+                        return summaryRequest;
+                    }
+
+                    // Background prefetch
+                    setTimeout(() => {
+                        loadAiSummary().catch(() => {
+                            // Silent prefetch failure
+                        });
+                    }, 250);
+                    
+                    btn.addEventListener('click', function() {
+                        if (summaryLoaded) {
+                            // If already loaded and hidden, just show it
+                            if (content.style.display === 'none') {
+                                content.style.display = 'block';
+                                btn.innerHTML = '<span>✨</span> Hide Summary';
+                            } else {
+                                content.style.display = 'none';
+                                btn.innerHTML = '<span>✨</span> Show Summary';
+                            }
+                            return;
+                        }
+                        
+                        // Setup loading state
+                        btn.disabled = true;
+                        btn.style.opacity = '0.7';
+                        btn.style.display = 'none';
+                        
+                        // Need to make sure loading is block, not the flex it starts with
+                        loading.style.display = 'flex';
+                        content.style.display = 'none';
+                        
+                        loadAiSummary()
+                        .then(data => {
+                            loading.style.display = 'none';
+                            
+                            if (data.success && data.data) {
+                                // Clear any previous error
+                                const errorDiv = document.getElementById('ai-summary-error');
+                                if (errorDiv) errorDiv.style.display = 'none';
+                                
+                                // Safely inject text using textContent to prevent XSS
+                                summaryText.textContent = data.data.summary;
+                                
+                                takeawaysList.replaceChildren();
+                                if (data.data.takeaways && Array.isArray(data.data.takeaways)) {
+                                    data.data.takeaways.forEach(item => {
+                                        const li = document.createElement('li');
+                                        li.textContent = item;
+                                        li.style.marginBottom = '0.5rem';
+                                        takeawaysList.appendChild(li);
+                                    });
+                                }
+                                
+                                content.style.display = 'block';
+                                summaryLoaded = true;
+                                
+                                // Reset button for toggling
+                                btn.style.display = 'inline-flex';
+                                btn.disabled = false;
+                                btn.style.opacity = '1';
+                                btn.innerHTML = '<span>✨</span> Hide Summary';
+                                btn.style.background = '#f0f0f0';
+                                btn.style.color = '#333';
+                                btn.style.border = '1px solid #ccc';
+                            } else {
+                                // Show graceful failure message
+                                showErrorInline('AI Quick Summary is temporarily unavailable. Please try again.');
+                                btn.style.display = 'inline-flex';
+                                btn.disabled = false;
+                                btn.style.opacity = '1';
+                            }
+                        })
+                        .catch(error => {
+                            console.error('Error fetching AI summary:', error);
+                            loading.style.display = 'none';
+                            showErrorInline('AI Quick Summary is temporarily unavailable. Please try again.');
+                            btn.style.display = 'inline-flex';
+                            btn.disabled = false;
+                            btn.style.opacity = '1';
+                        });
+                    });
+
+                    function showErrorInline(message) {
+                        let errorDiv = document.getElementById('ai-summary-error');
+                        if (!errorDiv) {
+                            errorDiv = document.createElement('div');
+                            errorDiv.id = 'ai-summary-error';
+                            errorDiv.style.color = '#d32f2f';
+                            errorDiv.style.marginTop = '1rem';
+                            errorDiv.style.fontSize = '0.9rem';
+                            btn.insertAdjacentElement('afterend', errorDiv);
+                        }
+                        errorDiv.textContent = message;
+                        errorDiv.style.display = 'block';
+                    }
+                });
+            </script>
+            {% elif not user.is_authenticated %}
+            <!-- AI Quick Summary Teaser for Anonymous Users -->
+            <div class="ai-summary-access" style="margin-top: 28px; padding: 22px 24px; background: #fff; border: 1px solid #e0e0e0; border-radius: 14px;">
+                <h3 style="margin: 0 0 8px; color: #333; font-size: 1.2rem; display: flex; align-items: center; gap: 8px;">
+                    <span>✨</span> AI Quick Summary
+                </h3>
+                <p style="margin: 0 0 16px; color: #666; font-size: 0.95rem;">
+                    Available for logged-in patients.
+                </p>
+                <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="ai-summary-login-btn" style="display: inline-flex; align-items: center; justify-content: center; padding: 9px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; background: #f8f9fa; color: #08a1f7; border: 1px solid #08a1f7; transition: all 0.2s;">
+                    Login to View Summary
+                </a>
+            </div>
+            {% endif %}
+
             <div class="blog-content">
-                {{ blog.content|linebreaks }}
+                {{ blog.content|render_blog_content }}
             </div>
         </article>
 
         {% if related_blogs %}
+        {% if user.is_authenticated and user.role == 'doctor' %}
+            {# Do not show public related-blog browsing to doctors here #}
+        {% else %}
         <section class="related-blogs">
             <h2><i class="fas fa-book-open"></i> Related Articles</h2>
             <div class="related-grid">
@@ -315,6 +520,7 @@
                 {% endfor %}
             </div>
         </section>
+        {% endif %}
         {% endif %}
     </main>
 </body>

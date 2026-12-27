@@ -6,11 +6,10 @@
 {% endblock %}
 
 {% block branding %}
-<a href="{% url 'admin_dashboard' %}" class="admin-brand-link" aria-label="MindLift Admin">
-    <span class="admin-brand-mark">MW</span>
-    <span class="admin-brand-copy">
-        <strong>Mental Wellness</strong>
-        <small>Platform Admin</small>
+<a href="{% url 'admin_dashboard' %}" class="admin-brand-link" aria-label="MindLift Admin" style="text-decoration: none !important; display: flex; align-items: center;">
+    <span class="admin-brand-copy" style="display: flex; flex-direction: column; line-height: 1;">
+        <span class="mindlift-logo">MindLift</span>
+        <small style="font-size: 0.65rem; color: #64748b; font-weight: 700; letter-spacing: 1px;">ADMIN</small>
     </span>
 </a>
 {% endblock %}

@@ -80,6 +80,18 @@
         var path = window.location.pathname;
         if (path.indexOf("/admin/home/user/add/") !== -1) {
             document.body.classList.add("admin-add-user");
+            
+            // Add autocomplete attributes to prevent browser autofill
+            var usernameField = document.querySelector('input[name="username"]');
+            if (usernameField) {
+                usernameField.setAttribute("autocomplete", "new-username");
+            }
+            
+            var passwordFields = document.querySelectorAll('input[type="password"]');
+            passwordFields.forEach(function(field) {
+                field.setAttribute("autocomplete", "new-password");
+            });
+            
             var roleField = document.querySelector('[name="role"]');
             if (!roleField || roleField.value === "doctor" || window.location.search.indexOf("role=doctor") !== -1) {
                 document.body.classList.add("admin-add-doctor");

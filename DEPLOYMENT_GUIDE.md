@@ -96,7 +96,6 @@ CSRF_COOKIE_SECURE=True
 SECURE_HSTS_SECONDS=31536000
 
 PAYMENT_TEST_MODE=True
-PAYMENT_TEST_OTP=123456
 SUPPORT_EMAIL=support@example.com
 ADMIN_NOTIFICATION_EMAIL=admin@example.com
 ```
@@ -262,16 +261,6 @@ Use the admin panel to monitor:
 - Prescriptions
 - Daily Tasks
 - Emergency Logs
-
-For reminder emails, the command is:
-
-```bash
-python manage.py check_task_reminders
-```
-
-On the free PythonAnywhere tier, scheduled task availability may depend on your
-account age and current free-tier limits. If scheduled tasks are unavailable,
-run this manually or upgrade later.
 
 ## Production Work Still Needed
 

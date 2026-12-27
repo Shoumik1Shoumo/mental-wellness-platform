@@ -1,0 +1,330 @@
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+/* Reset default admin header styles for the container */
+#header.custom-admin-header-container {
+    padding: 0 !important;
+    background: transparent !important;
+    color: inherit !important;
+    display: block !important;
+    height: auto !important;
+    border: none !important;
+    line-height: normal !important;
+}
+
+.custom-admin-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 30px;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.custom-admin-header-left {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.custom-admin-header-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #08a1f7;
+    font-weight: 700;
+    font-size: 1.3rem;
+    text-decoration: none !important;
+}
+
+.custom-admin-header-logo:hover,
+.custom-admin-header-logo:focus,
+.custom-admin-header-logo:active,
+.custom-admin-header-logo:visited {
+    color: #0691d4;
+    text-decoration: none !important;
+}
+
+.custom-admin-header-logo-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.custom-admin-header-logo-text strong {
+    font-size: 1.3rem;
+    color: #2c3e50;
+    font-weight: 700;
+}
+
+.custom-admin-header-logo-text small {
+    font-size: 0.75rem;
+    color: #64748b;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.custom-admin-header-logo-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    background: linear-gradient(135deg, #08a1f7, #09e0fe);
+    color: white;
+    border-radius: 12px;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.custom-admin-header-right {
+    display: flex;
+    align-items: center;
+    gap: 25px;
+}
+
+.custom-admin-user-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    transition: background 0.2s ease;
+}
+
+.custom-admin-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #08a1f7, #09e0fe);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    font-weight: 600;
+    box-shadow: 0 4px 10px rgba(8, 161, 247, 0.2);
+}
+
+.custom-admin-details {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.custom-admin-name {
+    font-weight: 600;
+    color: #2c3e50;
+    font-size: 0.95rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.custom-admin-role {
+    font-size: 0.75rem;
+    color: #64748b;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Dropdown Styles */
+.custom-admin-profile-container {
+    position: relative;
+    cursor: pointer;
+}
+
+.custom-admin-user-info:hover {
+    background: #f8fafc;
+}
+
+.custom-admin-dropdown-arrow {
+    color: #94a3b8;
+    font-size: 0.8rem;
+    margin-left: 5px;
+    transition: transform 0.2s ease;
+}
+
+.custom-admin-profile-container.active .custom-admin-dropdown-arrow {
+    transform: rotate(180deg);
+}
+
+.custom-admin-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05);
+    min-width: 220px;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-10px);
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 1000;
+    overflow: hidden;
+}
+
+.custom-admin-profile-container.active .custom-admin-dropdown-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.custom-admin-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    color: #475569;
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+}
+
+.custom-admin-dropdown-item i {
+    width: 16px;
+    text-align: center;
+    color: #64748b;
+}
+
+.custom-admin-dropdown-item:hover {
+    background: #f8fafc;
+    color: #08a1f7;
+    text-decoration: none;
+}
+
+.custom-admin-dropdown-item:hover i {
+    color: #08a1f7;
+}
+
+.custom-admin-dropdown-divider {
+    height: 1px;
+    background: #e2e8f0;
+    margin: 4px 0;
+}
+
+.custom-admin-dropdown-item.logout {
+    color: #ef4444;
+}
+
+.custom-admin-dropdown-item.logout i {
+    color: #ef4444;
+}
+
+.custom-admin-dropdown-item.logout:hover {
+    background: #fef2f2;
+    color: #dc2626;
+}
+
+.custom-admin-logout-form {
+    margin: 0;
+    padding: 0;
+    display: block;
+}
+
+.custom-admin-logout-btn {
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+@media (max-width: 768px) {
+    .custom-admin-header {
+        flex-direction: column;
+        gap: 15px;
+        padding: 15px;
+    }
+    
+    .custom-admin-header-right {
+        flex-direction: column;
+        width: 100%;
+        gap: 15px;
+    }
+    
+    .custom-admin-profile-container {
+        width: 100%;
+    }
+    
+    .custom-admin-dropdown-menu {
+        position: static;
+        width: 100%;
+        box-shadow: none;
+        border: none;
+        background: #f8fafc;
+        margin-top: 10px;
+        display: none;
+        opacity: 1;
+        visibility: visible;
+        transform: none;
+    }
+    
+    .custom-admin-profile-container.active .custom-admin-dropdown-menu {
+        display: block;
+    }
+}
+</style>
+
+<div class="custom-admin-header">
+    <div class="custom-admin-header-left">
+        <a href="/admin/dashboard/" class="custom-admin-header-logo">
+            <div class="custom-admin-header-logo-text">
+                <span class="mindlift-logo">MindLift</span>
+                <small>ADMIN</small>
+            </div>
+        </a>
+    </div>
+    <div class="custom-admin-header-right">
+        <div class="custom-admin-profile-container" onclick="this.classList.toggle('active')">
+            <div class="custom-admin-user-info">
+                <div class="custom-admin-avatar">
+                    <i class="fas fa-user-shield"></i>
+                </div>
+                <div class="custom-admin-details">
+                    <span class="custom-admin-name">{{ request.user.get_full_name|default:request.user.username|default:"ADMIN"|upper }}</span>
+                    <span class="custom-admin-role">{% if request.user.is_superuser %}ADMIN{% else %}STAFF{% endif %}</span>
+                </div>
+                <i class="fas fa-chevron-down custom-admin-dropdown-arrow"></i>
+            </div>
+            <div class="custom-admin-dropdown-menu">
+                <a href="/admin/dashboard/" class="custom-admin-dropdown-item">
+                    <i class="fas fa-home"></i> Admin Dashboard
+                </a>
+                
+                {% if request.user.has_usable_password or user.has_usable_password %}
+                <a href="{% url 'admin:password_change' %}" class="custom-admin-dropdown-item">
+                    <i class="fas fa-key"></i> Change Password
+                </a>
+                {% endif %}
+                
+                <div class="custom-admin-dropdown-divider"></div>
+                
+                <form class="custom-admin-logout-form" method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="custom-admin-dropdown-item logout custom-admin-logout-btn">
+                        <i class="fas fa-sign-out-alt"></i> Log out
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Close dropdown when clicking outside
+document.addEventListener('click', function(event) {
+    const profileContainer = document.querySelector('.custom-admin-profile-container');
+    if (profileContainer && !profileContainer.contains(event.target)) {
+        profileContainer.classList.remove('active');
+    }
+});
+</script>

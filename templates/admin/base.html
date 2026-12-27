@@ -11,6 +11,7 @@
     {% endif %}
     {% block extrastyle %}{% endblock %}
     <link rel="stylesheet" href="{% static 'admin/css/wellness-admin.css' %}">
+    <link rel="stylesheet" href="{% static 'css/mindlift-logo.css' %}">
     <link rel="stylesheet" href="{% static 'admin/css/wellness-admin-polish.css' %}">
     {% if LANGUAGE_BIDI %}<link rel="stylesheet" href="{% block stylesheet_rtl %}{% static 'admin/css/rtl.css' %}{% endblock %}">{% endif %}
     {% block extrahead %}{% endblock %}
@@ -21,6 +22,15 @@
         {% if LANGUAGE_BIDI %}<link rel="stylesheet" href="{% static 'admin/css/responsive_rtl.css' %}">{% endif %}
     {% endblock %}
     {% block blockbots %}<meta name="robots" content="NONE,NOARCHIVE">{% endblock %}
+    <style>
+        .admin-brand-link,
+        .admin-brand-link:hover,
+        .admin-brand-link:focus,
+        .admin-brand-link:active,
+        .admin-brand-link:visited {
+            text-decoration: none !important;
+        }
+    </style>
 </head>
 
 <body class="{% if is_popup %}popup {% endif %}{% block bodyclass %}{% endblock %}" data-admin-utc-offset="{% now 'Z' %}">
@@ -29,75 +39,78 @@
 <div id="container" class="wellness-admin-shell">
     {% if not is_popup %}
         {% block header %}
-            <header id="header" class="admin-topbar">
-                <div id="branding" class="admin-branding">
-                    {% block branding %}
-                        <a href="{% url 'admin_dashboard' %}" class="admin-brand-link" aria-label="MindLift Admin">
-                            <span class="admin-brand-mark">MW</span>
-                            <span class="admin-brand-copy">
-                                <strong>Mental Wellness</strong>
-                                <small>Platform Admin</small>
-                            </span>
-                        </a>
-                    {% endblock %}
-                </div>
-
-                {% if has_permission %}
-                    <nav class="admin-primary-nav" aria-label="Admin shortcuts">
-                        <a href="{% url 'admin_dashboard' %}" data-admin-path="/admin/dashboard/">Dashboard</a>
-                        <a href="{% url 'admin:index' %}" data-admin-path="/admin/">Models</a>
-                        <a href="{% url 'users_detail' %}" data-admin-path="/admin/users/">Users</a>
-                        <a href="{% url 'doctors_detail' %}" data-admin-path="/admin/doctors/">Doctors</a>
-                        <a href="{% url 'appointments_detail' %}" data-admin-path="/admin/appointments/">Appointments</a>
-                        <a href="{% url 'admin_payments' %}" data-admin-path="/admin/financial/">Payments</a>
-                    </nav>
-                {% endif %}
-
-                {% block usertools %}
-                    {% if has_permission %}
-                        <div id="user-tools" class="admin-user-tools">
-                            <span class="admin-user-card" title="{{ user.get_username }}">
-                                <span class="admin-user-avatar">{{ user.get_short_name|default:user.username|slice:':1'|upper }}</span>
-                                <span class="admin-user-meta">
-                                    <strong>{% firstof user.get_short_name user.get_username %}</strong>
-                                    <small>Care Admin</small>
+            <header id="header" class="custom-admin-header-container">
+                {% include "admin/includes/admin_header.html" %}
+                
+                {# Hidden legacy header content to maintain Django backend compatibility if any scripts depend on it #}
+                <div style="display: none !important;">
+                    <div id="branding" class="admin-branding">
+                        {% block branding %}
+                            <a href="{% url 'admin_dashboard' %}" class="admin-brand-link" aria-label="MindLift Admin" style="display: flex; align-items: center;">
+                                <span class="admin-brand-copy" style="display: flex; flex-direction: column; line-height: 1;">
+                                    <span class="mindlift-logo">MindLift</span>
+                                    <small style="font-size: 0.65rem; color: #64748b; font-weight: 700; letter-spacing: 1px;">ADMIN</small>
                                 </span>
-                            </span>
-                            {% block userlinks %}
-                                {% if site_url %}
-                                    <a href="{{ site_url }}">{% translate 'View site' %}</a>
-                                {% endif %}
-                                {% if user.has_usable_password %}
-                                    <a href="{% url 'admin:password_change' %}">{% translate 'Password' %}</a>
-                                {% endif %}
-                                <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
-                                    {% csrf_token %}
-                                    <button type="submit">{% translate 'Log out' %}</button>
-                                </form>
-                            {% endblock %}
-                        </div>
+                            </a>
+                        {% endblock %}
+                    </div>
+    
+                    {% if has_permission %}
+                        <nav class="admin-primary-nav" aria-label="Admin shortcuts">
+                            <a href="{% url 'admin_dashboard' %}" data-admin-path="/admin/dashboard/">Dashboard</a>
+                            <a href="{% url 'admin:index' %}" data-admin-path="/admin/">Models</a>
+                        </nav>
                     {% endif %}
-                {% endblock %}
-                {% block nav-global %}{% endblock %}
+    
+                    {% block usertools %}
+                        {% if has_permission %}
+                            <div id="user-tools" class="admin-user-tools">
+                                {% block userlinks %}
+                                    {% if site_url %}
+                                        <a href="{{ site_url }}">{% translate 'View site' %}</a>
+                                    {% endif %}
+                                    {% if user.has_usable_password %}
+                                        <a href="{% url 'admin:password_change' %}">{% translate 'Password' %}</a>
+                                    {% endif %}
+                                    <form id="logout-form" method="post" action="{% url 'logout' %}">
+                                        {% csrf_token %}
+                                        <button type="submit">{% translate 'Log out' %}</button>
+                                    </form>
+                                {% endblock %}
+                            </div>
+                        {% endif %}
+                    {% endblock %}
+                    {% block nav-global %}{% endblock %}
+                </div>
             </header>
         {% endblock %}
 
         {% block nav-breadcrumbs %}
-            <nav aria-label="{% translate 'Breadcrumbs' %}" class="admin-breadcrumb-shell">
-                {% block breadcrumbs %}
-                    <div class="breadcrumbs">
-                        <a href="{% url 'admin:index' %}">{% translate 'Admin' %}</a>
-                        {% if title %}<span class="breadcrumb-current">{{ title }}</span>{% endif %}
-                    </div>
-                {% endblock %}
-            </nav>
         {% endblock %}
     {% endif %}
 
     <div class="main" id="main">
         {% if not is_popup and is_nav_sidebar_enabled %}
             {% block nav-sidebar %}
-                {% include 'admin/nav_sidebar.html' %}
+                {# The nav_sidebar is completely hidden as per requirements. #}
+                <style>
+                    #nav-sidebar, .main-sidebar, .nav-sidebar {
+                        display: none !important;
+                        width: 0 !important;
+                        min-width: 0 !important;
+                        padding: 0 !important;
+                        margin: 0 !important;
+                    }
+                    .main {
+                        display: block !important;
+                        width: 100% !important;
+                    }
+                    #content-start {
+                        margin-left: 0 !important;
+                        width: 100% !important;
+                        max-width: 100% !important;
+                    }
+                </style>
             {% endblock %}
         {% endif %}
         <main id="content-start" class="content" tabindex="-1">

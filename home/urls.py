@@ -28,6 +28,7 @@ urlpatterns = [
     path('blogs/', views.blogs, name='blogs'),
 
     path('blog/<slug:slug>/', views.blog_detail, name='blog_detail'),
+    path('blogs/<slug:slug>/summary/', views.blog_ai_summary, name='blog_ai_summary'),
 
     
 
@@ -48,6 +49,11 @@ urlpatterns = [
     path('register/', views.register, name='register'),
 
     path('login/', views.login_view, name='login'),
+    
+    path('patient-portal/login/', views.patient_login_view, name='patient_login'),
+    path('doctor-portal/login/', views.doctor_login_view, name='doctor_login'),
+    path('admin-portal/login/', views.admin_login_view, name='admin_login'),
+
     path('auth/google/login/', views.google_oauth_login, name='google_oauth_login'),
 
     path('accounts/login/', views.login_view, name='account_login_alias'),  # Compatibility alias
@@ -92,6 +98,7 @@ urlpatterns = [
     # Assessment
 
     path('patient/assessment/', views.assessment, name='assessment'),
+    path('patient/assessment/insights/', views.assessment_insights, name='assessment_insights'),
 
     path('patient/assessment/<int:assessment_id>/results/', views.assessment_results, name='assessment_results'),
 
@@ -124,9 +131,11 @@ urlpatterns = [
     path('patient/delete-appointment/<int:appointment_id>/', views.delete_appointment, name='delete_appointment'),
 
     path('patient/payment/<int:payment_id>/', views.process_payment, name='process_payment'),
+    path('patient/payment/<int:payment_id>/send-otp/', views.send_payment_otp, name='send_payment_otp'),
     path('patient/booking/payment/<int:payment_id>/verify/', views.verify_booking_payment, name='verify_booking_payment'),
 
     path('patient/booking-success/<int:appointment_id>/', views.booking_success, name='booking_success'),
+    path('patient/receipt/<int:payment_id>/download/', views.download_payment_receipt, name='download_payment_receipt'),
 
     
 
@@ -180,6 +189,10 @@ urlpatterns = [
     # Doctor API endpoints
 
     path('doctor/appointment-details/<int:appointment_id>/', views.appointment_details, name='appointment_details'),
+
+    path('doctor/patients/', views.doctor_patients, name='doctor_patients'),
+    path('doctor/patients/<int:patient_id>/', views.doctor_patient_record, name='doctor_patient_record'),
+    path('doctor/patients/<int:patient_id>/assign-task/', views.assign_patient_task, name='assign_patient_task'),
 
     path('doctor/analytics/', views.analytics, name='doctor_analytics'),
 

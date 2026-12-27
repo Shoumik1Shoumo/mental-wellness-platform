@@ -11,8 +11,11 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 {% endblock %}
 
+{% block content_title %}{% endblock %}
+
 {% block content %}
 <div class="users-management">
+
     <!-- Professional Page Header -->
     <header class="page-header">
         <div class="header-top">
@@ -23,16 +26,10 @@
                 </h1>
                 <p class="page-description">Manage all platform users - patients, doctors, and administrators</p>
             </div>
-            <a href="/admin/home/user/add/" class="btn-primary">
-                <i class="fas fa-user-plus"></i>
-                Add New User
-            </a>
-        </div>
-        
-        <div class="header-bottom">
-            <div class="search-wrapper">
+            
+            <div class="search-wrapper users-search">
                 <i class="fas fa-search search-icon"></i>
-                <input type="text" class="search-input" placeholder="Search users by name, email, or phone..." id="userSearch" autocomplete="off">
+                <input type="text" class="search-input" placeholder="Search users by name, email..." id="userSearch" autocomplete="off">
             </div>
         </div>
     </header>
@@ -64,7 +61,7 @@
                 <i class="fas fa-user-md"></i>
             </div>
             <div class="stat-content">
-                <h3>Doctors</h3>
+                <h3>Doctor Accounts</h3>
                 <p class="stat-number">{{ total_doctors|default:"0" }}</p>
             </div>
         </a>
@@ -154,10 +151,17 @@
                                         <i class="fas fa-circle-info"></i>
                                         Details
                                     </button>
-                                    <button class="action-btn-small action-btn-danger" onclick="deleteUser('{{ user.pk }}')">
-                                        <i class="fas fa-trash"></i>
-                                        Delete
-                                    </button>
+                                    {% if user.role == 'admin' %}
+                                        <button class="action-btn-small action-btn-danger" onclick="deleteUser('{{ user.pk }}', '{{ user.role }}')" {% if total_admins <= 1 %}disabled title="Cannot delete the last administrator" style="opacity: 0.5; cursor: not-allowed;"{% endif %}>
+                                            <i class="fas fa-trash"></i>
+                                            {% if total_admins <= 1 %}Protected{% else %}Delete{% endif %}
+                                        </button>
+                                    {% else %}
+                                        <button class="action-btn-small action-btn-danger" onclick="deleteUser('{{ user.pk }}', '{{ user.role }}')">
+                                            <i class="fas fa-trash"></i>
+                                            Delete
+                                        </button>
+                                    {% endif %}
                                 </div>
                             </td>
                         </tr>
@@ -227,15 +231,15 @@ document.addEventListener('DOMContentLoaded', function() {
                     </div>
                     <div class="detail-item">
                         <label>Email</label>
-                        <p>${userEmail}</p>
+                        <p>${userEmail || 'Not provided'}</p>
                     </div>
                     <div class="detail-item">
                         <label>Phone</label>
-                        <p>${userPhone}</p>
+                        <p>${userPhone || 'Not provided'}</p>
                     </div>
                     <div class="detail-item">
                         <label>Role</label>
-                        <p>${userRole}</p>
+                        <p style="text-transform: capitalize;">${userRole}</p>
                     </div>
                     <div class="detail-item">
                         <label>Status</label>
@@ -282,8 +286,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
-function deleteUser(userId) {
-    if (confirm('Are you sure you want to delete this user? This action cannot be undone.')) {
+function deleteUser(userId, role) {
+    let msg = 'Are you sure you want to delete this user? This action cannot be undone.';
+    if (confirm(msg)) {
         window.location.href = '/admin/home/user/' + userId + '/delete/';
     }
 }

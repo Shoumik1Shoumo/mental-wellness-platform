@@ -51,16 +51,20 @@
 </head>
 <body>
     <main class="room-unavailable">
-        <h1>{{ unavailable_title|default:"Consultation room unavailable" }}</h1>
-        <p>{{ unavailable_message|default:"This consultation room could not be loaded right now. The issue has been logged for review." }}</p>
+        <h1>{{ unavailable_title|default:"Consultation Unavailable" }}</h1>
+        <p>{{ unavailable_message|default:"This consultation is no longer available." }}</p>
         {% if scheduled_at %}
             <p>Scheduled time: {{ scheduled_at|date:"M d, Y g:i A" }}</p>
         {% endif %}
-        {% if available_at and unavailable_title != "Meeting expired" %}
+        {% if available_at and unavailable_title != "Consultation Unavailable" %}        
             <p>Room opens: {{ available_at|date:"M d, Y g:i A" }}</p>
         {% endif %}
         {% if expires_at %}
-            <p>Room expires: {{ expires_at|date:"M d, Y g:i A" }}</p>
+            {% if unavailable_title == "Consultation Unavailable" %}
+                <p>Room expired: {{ expires_at|date:"M d, Y g:i A" }}</p>
+            {% else %}
+                <p>Room expires: {{ expires_at|date:"M d, Y g:i A" }}</p>
+            {% endif %}
         {% endif %}
         {% if return_url_name %}
             <a href="{% url return_url_name %}">Return to appointments</a>

@@ -1,0 +1,331 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/mindlift-logo.css' %}" />
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Patient Care Record - {{ patient.get_full_name|default:patient.username }} | MindLift</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/doctor-dashboard.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/mobile-navbar.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/doctor-dashboard-modals.css' %}" />
+    <script src="{% static 'js/mobile-navbar.js' %}" defer></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <link rel="stylesheet" href="{% static 'css/responsive-compact.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/doctor-patient-record.css' %}" />
+  </head>
+  <body>
+    <!-- Navigation -->
+    {% include 'includes/doctor_navbar.html' %}
+
+    <!-- Dashboard Content -->
+    <main class="dashboard-container">
+      <div class="container">
+        <!-- Dashboard Header -->
+        <section class="dashboard-header mb-4">
+          <div class="welcome-section">
+            <div class="welcome-content" style="width: 100%;">
+                <div style="margin-bottom: 20px;">
+                    <a href="{% url 'doctor_patients' %}" class="btn-base btn-outline btn-sm">
+                      <i class="fas fa-arrow-left"></i> Back to My Patients
+                    </a>
+                </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px;">
+                  <div>
+                    <h1><i class="fas fa-notes-medical" style="color: var(--primary-color);"></i> Patient Care Record</h1>
+                    <div style="display: flex; align-items: center; margin-top: 15px;">
+                      <div class="avatar-circle" style="width: 50px; height: 50px; border-radius: 50%; background: var(--primary-color); color: white; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: bold; margin-right: 15px;">
+                        {{ patient.first_name|first|default:patient.username|first|upper }}
+                      </div>
+                      <div>
+                        <h2 style="margin: 0; font-size: 1.4rem;">{{ patient.get_full_name|default:patient.username }}</h2>
+                        <p style="margin: 5px 0 0; color: var(--text-light); font-size: 0.95rem;">
+                          <i class="fas fa-user"></i> Patient
+                          {% if patient.email %}
+                            <span style="margin: 0 8px;">•</span>
+                            <i class="fas fa-envelope"></i> {{ patient.email }}
+                          {% endif %}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <a href="{% url 'assign_patient_task' patient.id %}" class="btn-base patient-record-followup-btn">
+                      <i class="fas fa-tasks"></i> Assign Follow-up Task
+                    </a>
+                  </div>
+              </div>
+            </div>
+            
+            <div class="doctor-stats mt-4">
+              <div class="stat-card">
+                <div class="stat-icon">
+                  <i class="fas fa-check-circle"></i>
+                </div>
+                <div class="stat-info">
+                  <h3>{{ completed_consultations_count }}</h3>
+                  <p>Completed Consultations</p>
+                </div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-icon" style="color: var(--accent-blue);">
+                  <i class="fas fa-tasks"></i>
+                </div>
+                <div class="stat-info">
+                  <h3>{{ active_tasks_count }}</h3>
+                  <p>Active Tasks</p>
+                </div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-icon" style="color: var(--warning-color);">
+                  <i class="fas fa-calendar-check"></i>
+                </div>
+                <div class="stat-info">
+                  <h3>
+                    {% if last_consultation %}
+                      {{ last_consultation.appointment_date|date:"M d, Y" }}
+                    {% else %}
+                      Never
+                    {% endif %}
+                  </h3>
+                  <p>Last Consultation</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Consultation History -->
+        <section class="appointments-section mb-4">
+          <div class="section-header">
+            <h2><i class="fas fa-stethoscope"></i> Consultation History</h2>
+          </div>
+          <div class="appointments-group">
+            {% if appointments %}
+              <div class="appointments-list">
+                {% for apt in appointments %}
+                  <div class="appointment-card" style="align-items: flex-start; padding: 25px;">
+                    <div class="appointment-info" style="flex: 1;">
+                      <div class="appointment-datetime" style="margin-bottom: 10px; font-weight: 600; font-size: 1.1rem; color: var(--text-dark);">
+                        <i class="fas fa-calendar"></i> {{ apt.appointment_date|date:"M d, Y" }} at {{ apt.appointment_date|time:"g:i A" }}
+                      </div>
+                      <div class="appointment-status status-completed" style="display: inline-block; margin-bottom: 15px;">
+                        Completed
+                      </div>
+                      <div class="notes-container" style="background: var(--bg-color); padding: 15px; border-radius: 10px; border: 1px solid rgba(0,0,0,0.05);">
+                        <h4 style="margin-top: 0; margin-bottom: 10px; font-size: 1rem; color: var(--text-dark);"><i class="fas fa-clipboard"></i> Consultation Notes</h4>
+                        {% if apt.parsed_notes %}
+                            {% if apt.parsed_notes.is_json %}
+                                <div class="structured-notes">
+                                    {% if apt.parsed_notes.data.symptoms %}
+                                        <div style="margin-bottom: 10px;">
+                                            <strong style="color: var(--text-dark);">Symptoms:</strong>
+                                            <p style="margin: 5px 0 0; color: var(--text-light); line-height: 1.5;">{{ apt.parsed_notes.data.symptoms }}</p>
+                                        </div>
+                                    {% endif %}
+                                    {% if apt.parsed_notes.data.assessment %}
+                                        <div style="margin-bottom: 10px;">
+                                            <strong style="color: var(--text-dark);">Assessment:</strong>
+                                            <p style="margin: 5px 0 0; color: var(--text-light); line-height: 1.5;">{{ apt.parsed_notes.data.assessment }}</p>
+                                        </div>
+                                    {% endif %}
+                                    {% if apt.parsed_notes.data.treatment %}
+                                        <div style="margin-bottom: 10px;">
+                                            <strong style="color: var(--text-dark);">Treatment Plan:</strong>
+                                            <p style="margin: 5px 0 0; color: var(--text-light); line-height: 1.5;">{{ apt.parsed_notes.data.treatment }}</p>
+                                        </div>
+                                    {% endif %}
+                                    {% if apt.parsed_notes.data.followUp %}
+                                        <div style="margin-bottom: 0;">
+                                            <strong style="color: var(--text-dark);">Follow-up:</strong>
+                                            <p style="margin: 5px 0 0; color: var(--text-light); line-height: 1.5;">{{ apt.parsed_notes.data.followUp }}</p>
+                                        </div>
+                                    {% endif %}
+                                    {% if not apt.parsed_notes.data.symptoms and not apt.parsed_notes.data.assessment and not apt.parsed_notes.data.treatment and not apt.parsed_notes.data.followUp %}
+                                        <span style="color: var(--text-light); font-style: italic;">Notes structure is empty.</span>
+                                    {% endif %}
+                                </div>
+                            {% else %}
+                                <div style="color: var(--text-light); line-height: 1.6; white-space: pre-wrap;">{{ apt.parsed_notes.data }}</div>
+                            {% endif %}
+                        {% else %}
+                          <span style="color: var(--text-light); font-style: italic;">No consultation notes recorded.</span>
+                        {% endif %}
+                      </div>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="empty-state">
+                <div class="empty-icon">
+                  <i class="fas fa-notes-medical"></i>
+                </div>
+                <h3>No completed consultations</h3>
+                <p>There are no completed consultations with this patient yet.</p>
+              </div>
+            {% endif %}
+          </div>
+        </section>
+
+        <!-- Prescription History -->
+        <section class="appointments-section mb-4">
+          <div class="section-header">
+            <h2><i class="fas fa-prescription"></i> Prescription History</h2>
+          </div>
+          <div class="appointments-group">
+            {% if prescriptions %}
+              <div class="appointments-list">
+                {% for prescription in prescriptions %}
+                  <div class="appointment-card" style="display: block; padding: 25px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid rgba(0,0,0,0.05);">
+                        <div style="font-weight: 600; font-size: 1.1rem; color: var(--text-dark);">
+                            <i class="fas fa-file-medical"></i> Prescription from {{ prescription.created_at|date:"M d, Y" }}
+                        </div>
+                        {% if prescription.medications %}
+                            <span class="status-badge status-active" style="border-radius: 20px;">{{ prescription.medications|length }} Medications</span>
+                        {% endif %}
+                    </div>
+                    
+                    <div class="prescription-details">
+                      {% if prescription.medications %}
+                        <div style="overflow-x: auto; margin-bottom: 15px;">
+                          <table style="width: 100%; border-collapse: collapse; min-width: 500px;">
+                            <thead>
+                              <tr style="background: var(--bg-color); border-bottom: 2px solid rgba(0,0,0,0.05);">
+                                <th style="padding: 12px 15px; text-align: left; color: var(--text-dark);">Medication</th>
+                                <th style="padding: 12px 15px; text-align: left; color: var(--text-dark);">Dosage</th>
+                                <th style="padding: 12px 15px; text-align: left; color: var(--text-dark);">Frequency</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {% for med in prescription.medications %}
+                                <tr style="border-bottom: 1px solid rgba(0,0,0,0.05);">
+                                  <td style="padding: 12px 15px; font-weight: 600; color: var(--text-dark);">{{ med.name }}</td>
+                                  <td style="padding: 12px 15px; color: var(--text-light);">{{ med.dosage|default:"-" }}</td>
+                                  <td style="padding: 12px 15px; color: var(--text-light);">{{ med.frequency|default:"-" }}</td>
+                                </tr>
+                              {% endfor %}
+                            </tbody>
+                          </table>
+                        </div>
+                      {% endif %}
+                      
+                      {% if prescription.instructions %}
+                        <div style="background: var(--bg-color); padding: 15px; border-radius: 10px; margin-top: 15px;">
+                          <h5 style="margin-top: 0; margin-bottom: 8px; color: var(--text-dark); font-size: 0.9rem; text-transform: uppercase;">Instructions</h5>
+                          <p style="margin: 0; color: var(--text-light); line-height: 1.6; white-space: pre-wrap;">{{ prescription.instructions }}</p>
+                        </div>
+                      {% endif %}
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="empty-state">
+                <div class="empty-icon">
+                  <i class="fas fa-file-prescription"></i>
+                </div>
+                <h3>No prescriptions</h3>
+                <p>No prescriptions recorded by you for this patient.</p>
+              </div>
+            {% endif %}
+          </div>
+        </section>
+
+        <!-- Follow-up Task History -->
+        <section class="appointments-section mb-4">
+          <div class="section-header">
+            <h2><i class="fas fa-clipboard-list"></i> Follow-up Task History</h2>
+          </div>
+          <div class="appointments-group">
+            {% if tasks %}
+              <div class="appointments-list">
+                {% for task in tasks %}
+                  <div class="appointment-card" style="padding: 20px;">
+                    <div class="appointment-info" style="flex: 2;">
+                      <div style="font-weight: 600; font-size: 1.1rem; color: var(--text-dark); margin-bottom: 5px;">
+                        {{ task.title }}
+                      </div>
+                      <div style="color: var(--text-light); font-size: 0.9rem; margin-bottom: 10px;">
+                         Assigned: {{ task.created_at|date:"M d, Y" }}
+                      </div>
+                      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                          <span style="padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; background: var(--bg-color); border: 1px solid rgba(0,0,0,0.1); color: var(--text-dark);">
+                            {{ task.get_category_display|default:task.category|title }}
+                          </span>
+                          {% if task.priority == 'high' %}
+                            <span style="padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; background: #ffebee; color: #c62828;">High Priority</span>
+                          {% elif task.priority == 'medium' %}
+                            <span style="padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; background: #fff8e1; color: #f57f17;">Medium Priority</span>
+                          {% else %}
+                            <span style="padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; background: #e3f2fd; color: #1565c0;">Low Priority</span>
+                          {% endif %}
+                      </div>
+                    </div>
+                    
+                    <div style="flex: 1; text-align: center; border-left: 1px solid rgba(0,0,0,0.05); border-right: 1px solid rgba(0,0,0,0.05); padding: 0 15px;">
+                        <div style="font-weight: 600; color: var(--text-dark); margin-bottom: 5px;">{{ task.duration_days }} days</div>
+                        <div style="color: var(--text-light); font-size: 0.85rem;">
+                            {{ task.start_date|date:"M d" }} - {{ task.end_date|date:"M d" }}
+                        </div>
+                    </div>
+                    
+                    <div style="flex: 1; text-align: right; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding-left: 15px;">
+                        {% if task.display_status == 'completed' %}
+                            <div class="appointment-status status-completed" style="margin-bottom: 8px;">
+                                <i class="fas fa-check-double"></i> Completed
+                            </div>
+                        {% elif task.display_status == 'active' %}
+                            <div class="appointment-status status-active" style="margin-bottom: 8px;">
+                                <i class="fas fa-spinner fa-spin"></i> Active
+                            </div>
+                        {% else %}
+                            <div class="appointment-status status-unattended" style="margin-bottom: 8px; background: #f5f5f5; color: #757575;">
+                                <i class="fas fa-times-circle"></i> Ended
+                            </div>
+                        {% endif %}
+                        
+                        <div style="font-size: 0.85rem; color: var(--text-light);">
+                            {{ task.completed_checkins }} completed check-in{{ task.completed_checkins|pluralize }}
+                        </div>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="empty-state">
+                <div class="empty-icon">
+                  <i class="fas fa-tasks"></i>
+                </div>
+                <h3>No follow-up tasks</h3>
+                <p>No follow-up tasks assigned yet.</p>
+              </div>
+            {% endif %}
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <div class="container">
+        <div class="footer-content">
+          <h3>MindLift</h3>
+          <p>Your compassionate partner in mental health care</p>
+        </div>
+        <div class="footer-bottom">
+          <p>&copy; 2026 MindLift. All rights reserved.</p>
+        </div>
+      </div>
+    </footer>
+
+    <script src="{% static 'js/navigation.js' %}"></script>
+    <script src="{% static 'js/section-highlight.js' %}"></script>
+  </body>
+</html>

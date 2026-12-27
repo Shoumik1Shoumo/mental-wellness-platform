@@ -1,256 +1,182 @@
 # MindLift
 
-A comprehensive Django-based mental health consultation platform that provides secure, professional mental health support through video consultations with certified professionals.
+MindLift is a Django-based mental wellness consultation platform. It brings together mental wellness assessments, doctor discovery, appointment booking, consultation workflows, and self-guided wellness resources in one web application.
 
-## 🌟 Features
+> **Important:** MindLift is an academic/demo software project. Its assessments and chatbot are not a medical diagnosis, and the platform does not replace qualified professional care or emergency services. Do not use the demo with real patient data.
 
-### Core Features
-- **Smart Assessment System**: Mental health quiz with weighted scoring and recommendations
-- **Role-Based Access Control**: Patient, Doctor, and Admin dashboards with specific permissions
-- **Secure Video Consultations**: Video calls with privacy controls
-- **Payment Integration**: Payment gateway with automatic fee splitting (20% admin commission)
-- **Multi-Layer Security**: User authentication and data protection
-- **Professional Responsive Design**: Modern UI optimized for all devices (320px to 4K)
+## Features
 
-### Authentication System
-- **Secure Login**: Professional login page with password visibility toggle
-- **User Registration**: Complete registration form with validation
-- **Role-Based Access**: Separate dashboards for patients, doctors, and administrators
-- **Password Security**: Show/hide password functionality with eye icon
+- **Role-based accounts:** Separate workflows and dashboards for patients, doctors, and administrators.
+- **Mental wellness assessments:** Weighted assessment questions, saved responses, result pages, and assessment insights.
+- **Clinical assessments:** A separate clinical assessment flow for patient information and follow-up.
+- **Doctor directory and profiles:** Browse doctors and view specialization, focus areas, profile details, and consultation information.
+- **Appointment management:** Doctor availability schedules, available booking slots, appointment tracking, and booking workflows.
+- **Consultation workflow:** Consultation rooms, session status management, consultation notes, and prescriptions.
+- **Wellness tasks:** Reusable task templates, doctor-assigned daily tasks, completion tracking, and reminders.
+- **Support chatbot:** Safety checks and rule-based responses are combined with retrieval from platform content and curated Markdown knowledge. An external AI provider can be configured optionally.
+- **Blogs and resources:** Blog publishing and management, with optional AI-assisted summaries.
+- **Administration:** Management screens for users, doctors, appointments, assessments, payments, and other platform records.
+- **Notifications and documents:** In-app notifications and PDF document/receipt generation where configured.
 
-### UI/UX Enhancements
-- **Fully Responsive Design**: Perfect optimization for all screen sizes
-- **1920×1080 Optimization**: Specific targeting for standard desktop resolution
-- **Mobile-First Approach**: Progressive enhancement from mobile to desktop
-- **Professional Animations**: Smooth transitions and hover effects
-- **Glass Morphism Design**: Modern frosted glass effect with backdrop blur
-- **Gradient Theme**: Consistent color palette (#08a1f7 and #09e0fe)
+## Technology stack
 
-### Technical Architecture
-- **Backend**: Django (Python)
-- **Database**: SQLite with Django ORM
-- **Frontend**: HTML/CSS/JavaScript with modern CSS techniques
-- **Styling**: Custom CSS with responsive design and animations
-- **Icons**: Font Awesome 6.4.0 for professional iconography
+- **Backend:** Python, Django 5.2
+- **Frontend:** Django templates, HTML, CSS, and JavaScript
+- **Database:** SQLite by default through Django ORM
+- **Authentication:** Django authentication and django-allauth (including optional Google sign-in)
+- **Other packages:** Pillow, WhiteNoise, and ReportLab
 
-## 🚀 Installation
+Exact package versions are listed in [`requirements.txt`](requirements.txt).
 
-### Prerequisites
-- Python 3.8 or higher
-- pip (Python package manager)
+## Project structure
 
-### Setup Instructions
-
-1. **Navigate to Project Directory**
-   ```bash
-   cd "MentalWellnessPlatform"
-   ```
-
-2. **Create Virtual Environment**
-   ```bash
-   python -m venv venv
-   
-   # Windows
-   venv\Scripts\activate
-   
-   # macOS/Linux
-   source venv/bin/activate
-   ```
-
-3. **Install Dependencies**
-   ```bash
-   pip install django
-   ```
-
-4. **Database Setup**
-   ```bash
-   # Create database tables
-   python manage.py makemigrations
-   python manage.py migrate
-   ```
-
-5. **Create Superuser**
-   ```bash
-   python manage.py createsuperuser
-   ```
-   Follow the prompts to create an admin account.
-
-6. **Populate Assessment Questions**
-   ```bash
-   python manage.py populate_assessment
-   ```
-
-7. **Run Development Server**
-   ```b![![alt text](image-1.png)](image.png)ash
-   python manage.py runserver
-   ```
-
-8. **Access the Application**
-   - Open your browser and navigate to: `http://127.0.0.1:8000`
-   - Login page: `http://127.0.0.1:8000/accounts/login/`
-   - Registration page: `http://127.0.0.1:8000/accounts/register/`
-   - Admin panel: `http://127.0.0.1:8000/admin`
-
-## 📁 Project Structure
-
-```
-MentalWellnessPlatform/
-├── manage.py                    # Django management script
-├── wellness_platform/           # Main project configuration
-│   ├── __init__.py
-│   ├── settings.py             # Django settings
-│   ├── urls.py                # Main URL configuration
-│   ├── wsgi.py                # WSGI configuration
-│   └── asgi.py                # Minimal ASGI fallback; deploy with WSGI
-├── home/                       # Main application
-│   ├── __init__.py
-│   ├── admin.py                # Django admin configuration
-│   ├── apps.py                # App configuration
-│   ├── models.py              # Database models
-│   ├── views.py               # View functions
-│   ├── urls.py                # App URL configuration
-│   ├── management/            # Django management commands
-│   │   └── commands/
-│   │       └── populate_assessment.py
-│   ├── templates/             # HTML templates
-│   │   ├── auth/             # Authentication templates
-│   │   │   ├── login.html    # Professional responsive login page
-│   │   │   └── register.html # Professional responsive registration page
-│   │   ├── patient/          # Patient templates
-│   │   ├── doctor/           # Doctor templates
-│   │   ├── admin/            # Admin templates
-│   │   └── home/             # Home templates
-│   └── static/               # Static files
-│       └── css/
-│           └── styles.css     # Main stylesheet with color palette
-└── db.sqlite3                # SQLite database file
+```text
+MindLift/
+├── manage.py
+├── requirements.txt
+├── .env.example
+├── wellness_platform/       # Django project settings and URL configuration
+├── home/                    # Main application, models, views, templates, and static assets
+│   ├── management/commands/ # Project-specific Django management commands
+│   ├── migrations/          # Database migrations
+│   ├── static/              # App CSS and JavaScript
+│   └── templates/            # Patient, doctor, admin, and public pages
+├── static/                  # Project-level static assets
+├── templates/               # Project-level templates
+├── chatbot_knowledge/       # Curated platform, wellness, and safety Markdown content
+├── scripts/                 # Supporting project scripts
+├── AI_CHATBOT_ARCHITECTURE.md
+└── DEPLOYMENT_GUIDE.md
 ```
 
-## 🎨 UI/UX Design
+Local databases, uploaded media, virtual environments, generated static files, and secrets are intentionally not included in the GitHub-ready package.
 
-### Responsive Design Features
-- **Complete Device Coverage**: 320px to 2560px+ screen support
-- **Perfect 1920×1080**: Specific optimization for standard desktop
-- **Mobile Optimization**: Touch-friendly interfaces
-- **Tablet Support**: iPad and Android tablet optimization
-- **Nest Hub Compatible**: Smart display optimization
+## Getting started (Windows)
 
-### Color Palette
-- **Primary Color**: #08a1f7 (Professional Blue)
-- **Secondary Color**: #09e0fe (Cyan Accent)
-- **Text Dark**: #2c3e50 (Dark Text)
-- **Text Light**: #6c757d (Light Text)
-- **Border**: #e9ecef (Light Border)
+### 1. Prerequisites
 
-### Design Elements
-- **Glass Morphism**: Frosted glass effect with backdrop blur
-- **Gradient Backgrounds**: Modern linear gradients
-- **Professional Animations**: Smooth hover states and transitions
-- **Icon Integration**: Font Awesome icons throughout
-- **Typography**: Inter font family for modern readability
+- Python 3.13 recommended
+- Git
 
-## 🔐 Authentication Features
+### 2. Clone the repository
 
-### Login System
-- **Professional Design**: Modern, clean login interface
-- **Password Toggle**: Eye icon to show/hide password
-- **Form Validation**: Client-side validation with error messages
-- **Responsive Layout**: Perfect on all device sizes
-- **Hover Effects**: Professional button animations
+After creating your GitHub repository, clone it and open the project directory:
 
-### Registration System
-- **Complete Form**: All necessary user information fields
-- **Real-time Validation**: Instant feedback on form inputs
-- **Password Confirmation**: Verify password entry
-- **Terms Agreement**: Checkbox for terms and conditions
-- **Mobile Optimized**: Touch-friendly form elements
+```powershell
+git clone https://github.com/<your-username>/<your-repository>.git
+cd <your-repository>
+```
 
-## 📊 Assessment System
+### 3. Create and activate a virtual environment
 
-### Smart Scoring Algorithm
-- **Weighted Questions**: Different weights for different categories
-- **Dynamic Recommendations**: Based on assessment results
-- **Stress Level Classification**: Low, Moderate, High, Severe categories
-- **Professional UI**: Clean assessment interface
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\Activate.ps1
+```
 
-## 💰 Payment System
+If PowerShell blocks activation, you can use Command Prompt instead:
 
-### Payment Integration (Commented for Future)
-- Payment gateway integration code is included but commented out
-- Automatic fee splitting calculation
-- Transaction tracking and status monitoring
+```bat
+.venv\Scripts\activate.bat
+```
 
-## 🎥 Video Consultation
+### 4. Install dependencies
 
-### Video Features
-- Secure consultation rooms
-- Unique room names for privacy
-- Session management and tracking
+```powershell
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
 
-## 🔧 Admin Features
+### 5. Create your local environment file
 
-### Django Admin Integration
-- **User Management**: Manage patients, doctors, and admin users
-- **Assessment Management**: View and manage assessment questions and results
-- **Appointment Management**: Track all appointments and consultations
-- **Payment Tracking**: Monitor payment status and commissions
+Copy the example file:
 
-## 🌐 Browser Compatibility
+```powershell
+Copy-Item .env.example .env
+```
 
-### Supported Browsers
-- **Chrome**: Full support with latest features
-- **Firefox**: Full support with modern CSS
-- **Safari**: Full support including mobile
-- **Edge**: Full support with Chromium engine
-- **Mobile Browsers**: iOS Safari, Chrome Mobile
+Open `.env` and keep the local-development settings as shown below:
 
-### Responsive Breakpoints
-- **Desktop**: 1920×1080, 1600px, 1440px, 1366px, 1280px
-- **Tablet**: 1024px, 768px
-- **Mobile**: 600px, 480px, 400px, 360px, 320px
+```env
+DEBUG=True
+SECRET_KEY=replace-this-with-a-long-random-development-key
+ALLOWED_HOSTS=127.0.0.1,localhost,testserver
+CSRF_TRUSTED_ORIGINS=http://127.0.0.1:8000,http://localhost:8000
+SITE_DOMAIN=
+SECURE_SSL_REDIRECT=False
+SESSION_COOKIE_SECURE=False
+CSRF_COOKIE_SECURE=False
+PAYMENT_TEST_MODE=True
+```
 
-## 🚀 Future Enhancements
+The remaining integrations are optional for basic local startup. Add your own Google OAuth credentials, email/SMTP credentials, or AI-provider credentials only when you intend to test those integrations. Never commit `.env` or paste real credentials into source files.
 
-### Planned Features
-- [ ] OTP verification system (code included but commented)
-- [ ] Payment gateway integration
-- [ ] Advanced analytics dashboard
-- [ ] Mobile app development
-- [ ] Multi-language support
-- [ ] Advanced reporting system
-- [ ] Dark mode theme
-- [ ] Accessibility improvements
+### 6. Apply database migrations
 
-## 📞 Support
+```powershell
+python manage.py migrate
+```
 
-### Emergency Contacts
-- **Kaan Pete Roi helpline**: +880 9612-119911
-- **Email**: support@mentalwellness.com
+### 7. (Optional) Build the chatbot knowledge index
 
-## 🤝 Contributing
+```powershell
+python manage.py sync_chatbot_knowledge
+```
 
-We welcome contributions to MindLift!
+Run this command again after changing the Markdown knowledge files or relevant platform content.
 
-### Development Guidelines
-- Follow Django best practices
-- Write clean, maintainable code
-- Update documentation
-- Test responsive design on multiple devices
-- Follow accessibility guidelines
+### 8. Create an administrator account
 
-## 📄 License
+```powershell
+python manage.py createsuperuser
+```
 
-This project is licensed under the MIT License.
+### 9. Start the development server
 
-## 🙏 Acknowledgments
+```powershell
+python manage.py runserver
+```
 
-- Django Framework for the robust backend
-- Modern CSS techniques for responsive design
-- Font Awesome for professional icons
-- Mental health professionals for domain expertise
+Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser. The Django admin is available at [http://127.0.0.1:8000/admin/](http://127.0.0.1:8000/admin/).
 
----
+## Useful commands
 
-**Made with ❤️ for mental wellness**
+```powershell
+# Check Django configuration
+python manage.py check
 
-MindLift © 2026 All rights reserved.
+# Run the test suite
+python manage.py test
+
+# Rebuild chatbot knowledge records
+python manage.py sync_chatbot_knowledge
+
+# Check the configured chatbot provider
+python manage.py check_chatbot_ai
+```
+
+Some optional management commands can populate sample assessment, doctor, blog, or task data. Review each command before running it; seed commands may create demo records in your local database.
+
+## Configuration notes
+
+- **Database:** SQLite is used when `DATABASE_URL` is not set. A PostgreSQL URL is supported by the settings code, but you must install and configure an appropriate PostgreSQL driver before using PostgreSQL.
+- **Google sign-in:** Requires OAuth credentials configured in `.env` and the corresponding Google OAuth application settings.
+- **Email:** SMTP-based features require valid email settings. Do not use a personal account password; use an app password or a dedicated development account where appropriate.
+- **Chatbot:** Local safety/rule-based and retrieval features do not require an external model API key. Optional model-generated responses require a supported provider and its credentials/configuration. See [`AI_CHATBOT_ARCHITECTURE.md`](AI_CHATBOT_ARCHITECTURE.md).
+- **Payments:** The example configuration keeps `PAYMENT_TEST_MODE=True`. Payment flows are for testing/demo use and must not be treated as a verified live payment gateway.
+- **Deployment:** Review [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) before deploying. Do not deploy with `DEBUG=True` or the example secret key.
+
+## Repository hygiene and privacy
+
+Do not commit any of the following:
+
+- `.env` files, API keys, OAuth secrets, SMTP credentials, or Django secret keys
+- SQLite databases, database backups, or real user/patient records
+- Uploaded profile images, prescriptions, or other private media
+- Virtual environments, caches, or generated deployment files
+
+The repository includes `.env.example` as a configuration template. Copy it to `.env` locally and supply your own values.
+
+## License
+
+No license file is included in this repository yet. Add a license before distributing or reusing the project under open-source terms.

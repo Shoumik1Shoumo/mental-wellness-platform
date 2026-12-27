@@ -39,9 +39,9 @@
     --bg-dark: #343a40;
     
     /* Border Colors */
-    --border-color: #dfe6e9;
-    --border-light: #e1e8ed;
-    --border-dark: #bdc3c7;
+    --border-color: transparent;
+    --border-light: transparent;
+    --border-dark: transparent;
     
     /* Shadow Colors */
     --shadow-sm: 0 2px 4px rgba(0,0,0,0.1);

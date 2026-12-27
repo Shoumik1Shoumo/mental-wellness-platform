@@ -12,6 +12,25 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/responsive-compact.css' %}">
+    <style>
+      .button-loader {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid white;
+          border-radius: 50%;
+          border-top-color: transparent;
+          animation: button-loader-spin 0.8s linear infinite;
+          margin-right: 8px;
+          vertical-align: middle;
+      }
+      .btn, .btn-base, .btn-primary, .action-btn, button {
+          text-decoration: none !important;
+      }
+      @keyframes button-loader-spin {
+          to { transform: rotate(360deg); }
+      }
+    </style>
 </head>
 
 <body class="register-page">
@@ -46,7 +65,21 @@
                 </div>
                 {% endif %}
 
-                <form method="post" action="{% url 'register' %}" class="registration-form">
+                {% if messages %}
+                    <div class="messages-container" style="margin-bottom: 20px;">
+                        {% for message in messages %}
+                            <div class="alert alert-{{ message.tags }}" role="alert">
+                                {{ message }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+                
+                <div id="form-error-summary" class="alert alert-error form-error-summary" style="display: none; margin-bottom: 20px;">
+                    Please complete all required fields marked with *.
+                </div>
+
+                <form method="post" action="{% url 'register' %}" class="registration-form" id="registrationForm" novalidate>
                     {% csrf_token %}
                     
                     <!-- Account Information -->
@@ -237,7 +270,6 @@
                             </div>
                         </div>
                     </div>
-
                     <!-- Terms and Submit -->
                     <div class="form-section">
                         <div class="terms-section">
@@ -261,19 +293,9 @@
                         
                         <button type="submit" class="btn-register" id="registerBtn">
                             <i class="fas fa-user-plus"></i>
-                            Create Account
+                            <span id="registerBtnText">Create Account</span>
                         </button>
                     </div>
-                    
-                    {% if messages %}
-                        <div class="messages-container">
-                            {% for message in messages %}
-                                <div class="alert alert-{{ message.tags }}" role="alert">
-                                    {{ message }}
-                                </div>
-                            {% endfor %}
-                        </div>
-                    {% endif %}
                 </form>
                 
                 <div class="login-link">
@@ -327,15 +349,104 @@
             
             // Form submission - let server handle validation
             form.addEventListener('submit', function(e) {
-                // Don't prevent submission - let Django handle validation
-                // Remove any custom validation that might interfere
+                let isValid = true;
+                let firstInvalidField = null;
+                const submitBtn = document.getElementById('registerBtn');
+                const submitBtnText = document.getElementById('registerBtnText');
+                const errorSummary = document.getElementById('form-error-summary');
                 
-                // Add loading state to button
-                const submitBtn = form.querySelector('.btn-register');
-                if (submitBtn) {
-                    submitBtn.disabled = true;
-                    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating Account...';
+                // Required fields mapping
+                const requiredFields = {
+                    'first_name': 'First Name is required.',
+                    'last_name': 'Last Name is required.',
+                    'username': 'Username is required.',
+                    'email': 'Email is required.',
+                    'phone': 'Phone is required.',
+                    'age': 'Age is required.',
+                    'gender': 'Please select your gender.',
+                    'password1': 'Password is required.',
+                    'password2': 'Please confirm your password.'
+                };
+
+                // Helper to create error element
+                function createErrorElement(message) {
+                    const div = document.createElement('div');
+                    div.className = 'field-error text-danger';
+                    div.style.color = '#dc3545';
+                    div.style.fontSize = '0.8rem';
+                    div.style.marginTop = '5px';
+                    div.textContent = message;
+                    return div;
                 }
+
+                // Clear previous errors
+                form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+                form.querySelectorAll('.field-error').forEach(el => el.remove());
+                errorSummary.style.display = 'none';
+
+                // Check text/select fields
+                for (const [fieldId, errorMsg] of Object.entries(requiredFields)) {
+                    const field = document.getElementById(fieldId);
+                    if (field && !field.value.trim()) {
+                        isValid = false;
+                        field.classList.add('is-invalid');
+                        field.parentNode.appendChild(createErrorElement(errorMsg));
+                        if (!firstInvalidField) firstInvalidField = field;
+                    }
+                }
+
+                // Check terms
+                const terms = document.getElementById('terms');
+                if (terms && !terms.checked) {
+                    isValid = false;
+                    const label = terms.closest('.checkbox-label');
+                    if (label) {
+                        label.classList.add('is-invalid');
+                        label.parentNode.appendChild(createErrorElement('Please agree to the Terms of Service and Privacy Policy.'));
+                        if (!firstInvalidField) firstInvalidField = terms;
+                    }
+                }
+
+                if (!isValid) {
+                    e.preventDefault();
+                    errorSummary.style.display = 'block';
+                    if (firstInvalidField) {
+                        firstInvalidField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        firstInvalidField.focus();
+                    }
+                } else {
+                    if (submitBtn && submitBtnText) {
+                        submitBtn.disabled = true;
+                        submitBtnText.innerHTML = 'Creating Account...';
+                        const loader = document.createElement('div');
+                        loader.className = 'button-loader';
+                        submitBtn.prepend(loader);
+                    }
+                }
+            });
+
+            // Helper to clear error
+            function clearError(field) {
+                field.classList.remove('is-invalid');
+                const errorMsg = field.parentNode.querySelector('.field-error');
+                if (errorMsg) {
+                    errorMsg.remove();
+                }
+                
+                if (field.type === 'checkbox') {
+                    const label = field.closest('.checkbox-label');
+                    if (label) {
+                        label.classList.remove('is-invalid');
+                        const cbError = label.parentNode.querySelector('.field-error');
+                        if (cbError) cbError.remove();
+                    }
+                }
+            }
+
+            // Remove error on input/change
+            form.querySelectorAll('input, select').forEach(field => {
+                field.addEventListener('input', () => clearError(field));
+                field.addEventListener('change', () => clearError(field));
             });
             
             // Phone number formatting

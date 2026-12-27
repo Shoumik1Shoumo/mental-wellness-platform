@@ -12,24 +12,12 @@
     <script src="{% static 'js/mobile-navbar.js' %}" defer></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/responsive-compact.css' %}">
+    <link rel="stylesheet" href="{% static 'css/blog-editor-toolbar.css' %}">
+    <script src="{% static 'js/blog-editor-toolbar.js' %}" defer></script>
 </head>
 <body>
     <!-- Navigation -->
-    <nav class="navbar">
-        <div class="container">
-            <a href="{% url 'doctor_dashboard' %}" class="navbar-brand"><span class="mindlift-logo">MindLift</span></a>
-            <button class="navbar-toggle" aria-label="Toggle navigation menu">
-                <span class="hamburger"></span>
-            </button>
-            <ul class="navbar-nav" id="navbarNav">
-                <li><a href="{% url 'doctor_dashboard' %}">Dashboard</a></li>
-                <li><a href="{% url 'doctor_appointments' %}">Appointments</a></li>
-                <li><a href="{% url 'doctor_schedule' %}">My Schedule</a></li>
-                <li><a href="{% url 'doctor_blog_management' %}">My Blogs</a></li>
-                <li><a href="{% url 'logout' %}">Logout</a></li>
-            </ul>
-        </div>
-    </nav>
+    {% include 'includes/doctor_navbar.html' %}
 
     <main class="main-content">
         <div class="blog-form-container">
@@ -76,27 +64,30 @@
                     <div class="char-counter" id="excerptCounter">0/500</div>
                 </div>
 
-                <div class="form-group">
-                    <label for="featured_image">Featured Image URL</label>
-                    <input type="url" id="featured_image" name="featured_image"
-                           placeholder="https://example.com/image.jpg"
-                           value="{{ featured_image|default:'' }}">
-                    <div class="help-text">Optional. Provide a URL to a relevant image for your blog.</div>
-                </div>
-
-                <div class="form-group">
+                <div class="form-group blog-editor-shell">
                     <label for="content">Blog Content *</label>
+                    <div class="blog-editor-toolbar">
+                        <button type="button" class="blog-toolbar-button" data-action="bold" title="Bold (Ctrl+B)" aria-label="Bold selected text">
+                            <i class="fas fa-bold"></i>
+                        </button>
+                        <button type="button" class="blog-toolbar-button" data-action="bullet-list" title="Bulleted list" aria-label="Create bulleted list">
+                            <i class="fas fa-list-ul"></i> • List
+                        </button>
+                        <button type="button" class="blog-toolbar-button" data-action="numbered-list" title="Numbered list" aria-label="Create numbered list">
+                            <i class="fas fa-list-ol"></i> 1. List
+                        </button>
+                    </div>
                     <textarea id="content" name="content" class="content-editor" rows="20" required
                               placeholder="Write your blog content here...">{{ content|default:'' }}</textarea>
                     <div class="help-text">Write detailed, helpful content for your readers. Be professional and empathetic.</div>
                 </div>
 
                 <div class="btn-group">
-                    <a href="{% url 'doctor_blog_management' %}" class="btn btn-secondary">
+                    <a href="{% url 'doctor_blog_management' %}" class="btn btn-cancel">
                         <i class="fas fa-times"></i> Cancel
                     </a>
-                    <button type="submit" name="status" value="draft" class="btn btn-secondary" id="saveDraftBtn">
-                        <i class="fas fa-save"></i> Save as Draft
+                    <button type="submit" name="status" value="draft" class="btn btn-draft" id="saveDraftBtn">
+                        <i class="fas fa-save"></i> Save Draft
                     </button>
                     <button type="submit" name="status" value="published" class="btn btn-primary" id="publishBtn">
                         <i class="fas fa-paper-plane"></i> Publish Blog

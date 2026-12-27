@@ -5,7 +5,9 @@ import logging
 import math
 import re
 from pathlib import Path
-from urllib import request
+import urllib.request as request
+import urllib.error
+import ssl
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -31,11 +33,11 @@ logger = logging.getLogger(__name__)
 CHATBOT_AI_ENABLED = getattr(settings, 'CHATBOT_AI_ENABLED', False)
 CHATBOT_AI_PROVIDER = getattr(settings, 'CHATBOT_AI_PROVIDER', 'gemini')
 GEMINI_API_KEY = getattr(settings, 'GEMINI_API_KEY', '')
-GEMINI_MODEL = getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash')
+GEMINI_MODEL = getattr(settings, 'GEMINI_MODEL', 'gemini-3.8-flash')
 CHAT_TIMEOUT = getattr(settings, 'CHATBOT_TIMEOUT', 6)
 OPENAI_COMPAT_API_KEY = getattr(settings, 'OPENAI_COMPAT_API_KEY', '')
 OPENAI_COMPAT_BASE_URL = getattr(settings, 'OPENAI_COMPAT_BASE_URL', '')
-OPENAI_COMPAT_MODEL = getattr(settings, 'OPENAI_COMPAT_MODEL', 'gemini-3.5-flash')
+OPENAI_COMPAT_MODEL = getattr(settings, 'OPENAI_COMPAT_MODEL', 'gemini-3.8-flash')
 CHATBOT_MAX_MESSAGE_LENGTH = getattr(settings, 'CHATBOT_MAX_MESSAGE_LENGTH', 1000)
 LOCAL_EMBED_DIM = 384
 LOCAL_EMBED_MODEL_NAME = 'local-hash-embedding'
@@ -65,12 +67,6 @@ DOCTOR_ASSESSMENT_INTENT_TERMS = {
     'consult', 'recommend doctor', 'suggest doctor', 'find doctor', 'doctor recommendation',
 }
 
-BREATHING_TOOL_TERMS = {
-    'breathing exercise', 'breathing tool', 'breathing section', 'breath exercise',
-    'breathe exercise', 'start breathing', 'deep breathing', 'calm down exercise',
-    'breathing activity', 'guided breathing', 'start exercise',
-}
-
 
 CRISIS_PATTERNS = [
     r'\bsuicid(?:e|al)\b',
@@ -81,26 +77,33 @@ CRISIS_PATTERNS = [
     r"\bdon'?t want to live\b",
     r'\bself[-\s]?harm\b',
     r'\bhurt myself\b',
+    r'\bharm myself\b',
     r'\bcut myself\b',
     r'\boverdose\b',
-    r'\bmedical emergency\b',
     r"\bcan'?t stay safe\b",
     r'\bextreme depression\b',
     r'\bviolent thoughts\b',
     r'\bhurt someone\b',
     r'\bkill someone\b',
-    'আত্মহত্যা',
-    r'নিজেকে\s*মেরে\s*ফেলব',
-    r'নিজেকে\s*মেরে',
-    r'মরে\s*যেতে',
-    r'মরতে\s*চাই',
-    r'বাঁচতে\s*চাই\s*না',
-    r'নিজেকে\s*আঘাত\s*করব',
-    r'নিজেকে\s*আঘাত',
-    r'জীবন\s*শেষ',
-    r'সব\s*শেষ\s*করে\s*দেব',
-    r'মেরে\s*ফেলব',
 ]
+
+MEDICAL_BREATHING_RED_FLAGS = [
+    r"can'?t breathe",
+    r"cannot breathe",
+    r"severe difficulty breathing",
+    r"severe trouble breathing",
+    r"choking",
+    r"fainting",
+    r"severe chest pain",
+    r"chest pain and difficulty breathing",
+    r"unable to catch my breath",
+    r"breathing is rapidly getting worse",
+]
+
+SIMPLE_GREETINGS = {
+    'hi', 'hello', 'hey', 'hi there', 'hello there', 'good morning', 
+    'good afternoon', 'good evening', 'salam', 'assalamu alaikum', 'assalamualaikum'
+}
 
 
 PLATFORM_KEYWORDS = {
@@ -112,10 +115,7 @@ PLATFORM_KEYWORDS = {
     'account', 'profile', 'patient', 'admin', 'video', 'room', 'prescriptions',
 }
 
-PLATFORM_SUBSTRINGS = {
-    'অ্যাপয়েন্টমেন্ট', 'ডাক্তার', 'থেরাপিস্ট', 'লগইন', 'রেজিস্টার', 'ড্যাশবোর্ড',
-    'পেমেন্ট', 'প্রেসক্রিপশন', 'অ্যাসেসমেন্ট', 'জরুরি', 'হটলাইন',
-}
+PLATFORM_SUBSTRINGS = set()
 
 GENERAL_WELLNESS_KEYWORDS = {
     'anxiety', 'anxious', 'worry', 'worried', 'fear', 'stress', 'stressed',
@@ -126,8 +126,7 @@ GENERAL_WELLNESS_KEYWORDS = {
 }
 
 GENERAL_WELLNESS_SUBSTRINGS = {
-    'উদ্বেগ', 'দুশ্চিন্তা', 'আতঙ্ক', 'মন খারাপ', 'বিষণ্ণ', 'ঘুম', 'স্ট্রেস',
-    'চাপ', 'একাকী', 'ভয়', 'ক্লান্ত', 'panic', 'tension', 'mon kharap',
+    'panic', 'tension',
 }
 
 STOPWORDS = {
@@ -135,7 +134,7 @@ STOPWORDS = {
     'how', 'i', 'in', 'is', 'it', 'me', 'my', 'of', 'on', 'or', 'the',
     'this', 'to', 'what', 'when', 'where', 'who', 'why', 'with', 'you',
     'your', 'do', 'does', 'can', 'could', 'should', 'would', 'am',
-    'feel', 'feeling', 'felt', 'before', 'after', 'really', 'very',
+    'feel', 'feeling', 'felt', 'before', 'after', 'really', 'very', 'doing'
 }
 
 TOKEN_SYNONYMS = {
@@ -159,45 +158,222 @@ TOKEN_SYNONYMS = {
 SYMPTOM_KEYWORDS = {
     'anxiety': {
         'en': ['anxiety', 'anxious', 'panic', 'panic attack', 'worry', 'fear', 'nervous'],
-        'bn': ['উদ্বেগ', 'দুশ্চিন্তা', 'আতঙ্ক', 'ভয়', 'প্যানিক'],
         'doctor_terms': ['anxiety', 'panic', 'psychiatrist', 'therapist', 'counselor'],
     },
     'depression': {
         'en': ['depression', 'depressed', 'sad', 'hopeless', 'empty', 'numb'],
-        'bn': ['বিষণ্ণ', 'ডিপ্রেশন', 'মন খারাপ', 'হতাশ', 'শূন্য'],
         'doctor_terms': ['depression', 'mood', 'psychiatrist', 'therapist', 'counselor'],
     },
     'sleep': {
         'en': ['sleep', 'insomnia', 'nightmare', 'cannot sleep', "can't sleep", 'cant sleep', 'sleepless'],
-        'bn': ['ঘুম', 'অনিদ্রা', 'ঘুমাতে পারি না', 'দুঃস্বপ্ন'],
         'doctor_terms': ['sleep', 'insomnia', 'psychiatrist', 'therapist'],
     },
     'stress': {
         'en': ['stress', 'stressed', 'overwhelmed', 'burnout', 'pressure'],
-        'bn': ['চাপ', 'স্ট্রেস', 'অতিরিক্ত চাপ', 'ক্লান্ত'],
         'doctor_terms': ['stress', 'burnout', 'counselor', 'therapist'],
     },
     'trauma': {
         'en': ['trauma', 'ptsd', 'flashback', 'abuse', 'assault'],
-        'bn': ['ট্রমা', 'আঘাতজনিত', 'নির্যাতন', 'ফ্ল্যাশব্যাক'],
         'doctor_terms': ['trauma', 'ptsd', 'therapist', 'clinical psychologist'],
     },
     'addiction': {
         'en': ['addiction', 'alcohol', 'drug', 'substance', 'relapse'],
-        'bn': ['আসক্তি', 'মাদক', 'অ্যালকোহল', 'নেশা'],
         'doctor_terms': ['addiction', 'substance', 'psychiatrist', 'counselor'],
     },
     'ocd': {
         'en': ['ocd', 'obsession', 'compulsion', 'intrusive thoughts'],
-        'bn': ['ওসিডি', 'বারবার চিন্তা', 'বাধ্যতামূলক'],
         'doctor_terms': ['ocd', 'obsessive', 'psychiatrist', 'therapist'],
     },
     'relationship': {
         'en': ['relationship', 'breakup', 'family', 'spouse', 'marriage'],
-        'bn': ['সম্পর্ক', 'বিচ্ছেদ', 'পরিবার', 'সঙ্গী', 'বিয়ে'],
         'doctor_terms': ['relationship', 'family', 'therapist', 'counselor'],
     },
 }
+
+
+def normalize_chatbot_terms(message):
+    if not message:
+        return message
+    text = message
+    
+    # 1) Non-fuzzy English normalizations
+    replacements = {
+        r'\bcant\b': "can't",
+        r'\bdidnt\b': "didn't",
+        r'\bdoesnt\b': "doesn't",
+    }
+    for pattern, rep in replacements.items():
+        text = re.sub(pattern, rep, text, flags=re.IGNORECASE)
+
+    # 2) Lightweight local edit-distance (Damerau-Levenshtein) algorithm
+    def damerau_levenshtein(s1, s2):
+        d = {}
+        lenstr1 = len(s1)
+        lenstr2 = len(s2)
+        for i in range(-1, lenstr1 + 1):
+            d[(i, -1)] = i + 1
+        for j in range(-1, lenstr2 + 1):
+            d[(-1, j)] = j + 1
+        for i in range(lenstr1):
+            for j in range(lenstr2):
+                cost = 0 if s1[i] == s2[j] else 1
+                d[(i, j)] = min(
+                    d[(i - 1, j)] + 1,      # deletion
+                    d[(i, j - 1)] + 1,      # insertion
+                    d[(i - 1, j - 1)] + cost  # substitution
+                )
+                if i > 0 and j > 0 and s1[i] == s2[j - 1] and s1[i - 1] == s2[j]:
+                    d[(i, j)] = min(d[(i, j)], d[(i - 2, j - 2)] + cost) # transposition
+        return d[(lenstr1 - 1, lenstr2 - 1)]
+
+    # 3) Controlled domain vocabulary
+    # Word -> max allowed edit distance
+    domain_vocab = {
+        'breathing': 2,
+        'breathe': 1,
+        'anxiety': 2,
+        'depression': 2,
+        'suicide': 1,
+        'suicidal': 2,
+        'panic': 1,
+        'stress': 1,
+    }
+    
+    # Pre-protect legitimate words and chatbot vocabulary to prevent false corrections
+    protected_words = {
+        'manic', 'mania', 'repression', 'expression', 'oppression', 
+        'breath', 'breaths', 'breather', 'hurt', 'harm', 'kill'
+    }
+    # Add domain target words to protected set
+    protected_words.update(domain_vocab.keys())
+    # Add symptom keywords to protected set
+    for group in SYMPTOM_KEYWORDS.values():
+        for term in group.get('en', []):
+            if ' ' not in term:
+                protected_words.add(term)
+
+    words = re.findall(r'\b\w+\b', text)
+    lower_text = text.lower()
+    
+    normalized_words = []
+    
+    for word in words:
+        w_lower = word.lower()
+        
+        # If the word is already a valid/protected term, keep it unchanged
+        if w_lower in protected_words:
+            normalized_words.append(word)
+            continue
+            
+        best_match = None
+        best_distance = float('inf')
+        matches_at_best = []
+
+        for target, max_d in domain_vocab.items():
+            # Quick length check optimization
+            if abs(len(w_lower) - len(target)) > max_d:
+                continue
+                
+            dist = damerau_levenshtein(w_lower, target)
+            if dist <= max_d:
+                if dist < best_distance:
+                    best_distance = dist
+                    matches_at_best = [target]
+                elif dist == best_distance:
+                    matches_at_best.append(target)
+                    
+        # Apply strict confidence rules
+        # Only replace if there is exactly one clearly best candidate
+        # AND it shares at least a reasonable prefix or length similarity
+        if best_distance < float('inf') and len(matches_at_best) == 1:
+            target = matches_at_best[0]
+            # Additional structural similarity check to prevent manic->panic, expression->depression
+            # For longer words, they must share at least a common starting letter or high character overlap.
+            # We'll use a simple heuristic:
+            # 1. Same starting letter OR
+            # 2. Distance is very small relative to length (e.g., dist=1 for length 5+)
+            # Also require length > 4 for most fuzzy matches unless it's a very specific case
+            
+            is_confident = False
+            
+            if len(w_lower) >= 4 and len(target) >= 4:
+                # Stronger confidence check: must share starting letter AND have a good length ratio
+                if w_lower[0] == target[0]:
+                     is_confident = True
+                elif best_distance == 1 and len(w_lower) >= 6:
+                     # For longer words like 'repression' vs 'depression', distance is 1 but we protected them.
+                     # But for 'braething' vs 'breathing' it starts with 'b', so it passes above.
+                     # 'suicdal' vs 'suicidal' dist 1 len 7, starts with 's', passes above.
+                     # If it doesn't start with same letter, only allow very long words with dist 1
+                     is_confident = True
+                 
+            if is_confident:
+                # Preserve original case if possible (simple capitalization)
+                if word.istitle():
+                    normalized_words.append(target.capitalize())
+                elif word.isupper():
+                    normalized_words.append(target.upper())
+                else:
+                    normalized_words.append(target)
+            else:
+                 normalized_words.append(word)
+        else:
+            normalized_words.append(word)
+
+    # Reconstruct text preserving original whitespace and punctuation as much as possible
+    # We do this by iterating over the original text and replacing matched words
+    def replace_word(match):
+        nonlocal current_word_index
+        if current_word_index < len(normalized_words):
+            replacement = normalized_words[current_word_index]
+            current_word_index += 1
+            return replacement
+        return match.group(0)
+
+    current_word_index = 0
+    text = re.sub(r'\b\w+\b', replace_word, text)
+
+    return text
+
+
+def clean_incomplete_response(text, finish_reason):
+    if not text:
+        return ""
+    reason = str(finish_reason).lower()
+    
+    # Check for explicit length/max_tokens truncation
+    if reason in ('length', 'max_tokens'):
+        match = re.search(r'(.*[.!?।])', text, flags=re.DOTALL)
+        if match:
+            return match.group(1).strip()
+        else:
+            return text.strip() if text else ""
+            
+    # Also handle the dangling text case even when finish_reason=stop
+    # Only if it obviously ends with an incomplete fragment with no punctuation
+    # e.g., "Sentence one. Sentence two. Are you in"
+    # We apply a strict structural check: only remove if the last chunk is highly likely a dangling fragment
+    if reason in ('stop', 'none') or not reason:
+        if text and text[-1] not in '.!?।':
+            # Identify if the trailing unpunctuated part is clearly a broken fragment rather than a complete sentence
+            # We look at the last "sentence" (after the last punctuation).
+            last_punc_idx = max(text.rfind('.'), text.rfind('?'), text.rfind('!'), text.rfind('।'))
+            if last_punc_idx != -1:
+                trailing_part = text[last_punc_idx+1:].strip()
+                # If trailing part is very short (e.g., just 1-3 words) and ends abruptly, we might truncate.
+                # However, for safety, we'll only truncate if it matches known highly suspicious dangling patterns.
+                dangling_patterns = [
+                    r'(?i)\bare\s+you\s+in\s*$',
+                    r'(?i)\bwould\s+you\s+like\s+to\s*$',
+                    r'(?i)\bif\s+this\s+happens\s+when\s*$',
+                    r'(?i)\byou\s+may\s+want\s+to\s+consider\s*$'
+                ]
+                if any(re.search(p, trailing_part) for p in dangling_patterns):
+                    match = re.search(r'(.*[.!?।])', text, flags=re.DOTALL)
+                    if match:
+                        return match.group(1).strip()
+    
+    return text
 
 
 def is_crisis_query(text):
@@ -205,14 +381,113 @@ def is_crisis_query(text):
     return any(re.search(pattern, lowered) for pattern in CRISIS_PATTERNS)
 
 
+def is_medical_breathing_red_flag(text):
+    lowered = text.lower()
+    return any(re.search(pattern, lowered) for pattern in MEDICAL_BREATHING_RED_FLAGS)
+
+def is_generic_medical_emergency(text):
+    lowered = text.lower()
+    GENERIC_MEDICAL_PATTERNS = [
+        r'\bmedical emergency\b',
+        r'\bneed emergency medical help\b',
+        r'\bneed urgent medical help\b',
+        r'\bneed immediate medical help\b',
+        r'\bemergency medical assistance\b'
+    ]
+    return any(re.search(pattern, lowered) for pattern in GENERIC_MEDICAL_PATTERNS)
+
 def detect_crisis_terms(text):
     lowered = text.lower()
-    return [pattern for pattern in CRISIS_PATTERNS if re.search(pattern, lowered)]
+    crisis_terms = [pattern for pattern in CRISIS_PATTERNS if re.search(pattern, lowered)]
+    medical_terms = [pattern for pattern in MEDICAL_BREATHING_RED_FLAGS if re.search(pattern, lowered)]
+    generic_medical_terms = [
+        pattern for pattern in [
+            r'\bmedical emergency\b',
+            r'\bneed emergency medical help\b',
+            r'\bneed urgent medical help\b',
+            r'\bneed immediate medical help\b',
+            r'\bemergency medical assistance\b'
+        ] if re.search(pattern, lowered)
+    ]
+    return crisis_terms + medical_terms + generic_medical_terms
 
 
 def _message_words(text):
     return re.findall(r'[a-z0-9]+', (text or '').lower())
 
+def is_breathing_related_wellness(message):
+    lowered = message.lower()
+    
+    # Exclude if they say breathing is fine/normal
+    negative_phrases = [
+        'breathing is normal', 'breathing is fine', 'don\'t have a breathing problem',
+        'no breathing problem', 'breathing isn\'t the problem', 'breathing is not the problem',
+        'my breathing is okay', 'breathing is okay'
+    ]
+    if any(phrase in lowered for phrase in negative_phrases):
+        return False
+        
+    breathing_terms = [
+        'breathing fast', 'breathing quickly', 'rapid breathing', 'breathing too fast',
+        'short fast breaths', 'can\'t calm breathing', 'cannot calm my breathing',
+        'hard to slow breathing', 'hard to slow my breathing', 'breathing gets faster',
+        'hyperventilating',
+        'breathing problem', 'breathing problems', 'problem with breathing',
+        'breathing issue', 'breathing issues', 'issue with breathing',
+        'trouble breathing', 'trouble with breathing', 'difficulty with breathing',
+        'having breathing problems', 'suffering from breathing problem',
+        'i said breathing', 'i mean breathing', 'i meant breathing',
+        'breathing, not sleep', 'was talking about breathing', 'talking about breathing'
+    ]
+    if any(term in lowered for term in breathing_terms):
+        return True
+    
+    basic_breathing = ['breathing', 'breath', 'breathe']
+    has_basic = any(term in lowered for term in basic_breathing)
+    has_distress = any(term in lowered for term in ['panic', 'anxious', 'anxiety', 'stress', 'stressed', 'problem', 'issue', 'trouble', 'difficulty'])
+    
+    return has_basic and has_distress
+
+def medical_breathing_response(language='en', doctors=None):
+    return (
+        'Severe or sudden difficulty breathing can require urgent medical attention. '
+        'Please seek immediate medical care or go to the nearest emergency department, especially if you have severe chest pain, fainting, choking, bluish lips/face, or rapidly worsening breathing. '
+        'Do not rely on the breathing exercise in this situation.'
+    )
+
+
+def generic_medical_response(language='en', doctors=None):
+    return (
+        'This may require urgent medical attention. Please seek immediate medical care or go to the nearest emergency department. '
+        'If possible, ask someone nearby to assist you.'
+    )
+
+
+def normalize_simple_message(message):
+    cleaned = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', ' ', message or '')
+    cleaned = re.sub(r'\s+', ' ', cleaned).strip().lower()
+    cleaned = re.sub(r'^[!?.,]+|[!?.,]+$', '', cleaned).strip()
+    return cleaned
+
+def is_greeting_only(message):
+    normalized = normalize_simple_message(message)
+    return normalized in SIMPLE_GREETINGS
+
+def greeting_response(language='en'):
+    return "Hello! I’m MindLift’s mental wellness support assistant. How can I support you today?"
+
+def is_casual_conversation(message):
+    normalized = normalize_simple_message(message)
+    # Using small normalized patterns for common casual intents
+    casual_patterns = [
+        'what are you doing', 'how are you', 'how are you doing', 
+        'who are you', 'what are you', 'what can you do', 
+        'thanks', 'thank you', 'thank you so much', 'you re welcome', "you're welcome"
+    ]
+    # Simple direct match or check if normalized text starts with these 
+    # (or equals them for short phrases like 'thanks')
+    return any(normalized == pattern for pattern in casual_patterns) or \
+           any(normalized.startswith(pattern) and len(normalized) < len(pattern) + 15 for pattern in casual_patterns)
 
 def is_vague_help_request(message):
     words = _message_words(message)
@@ -232,18 +507,6 @@ def is_vague_help_request(message):
 
 
 def vague_help_response(language='en'):
-    if language == 'bn':
-        return (
-            'আমি আপনার সাথে আছি। আপনি কী ধরনের সাহায্য চান—প্ল্যাটফর্ম ব্যবহার, অ্যাসেসমেন্ট পূরণ, '
-            'অ্যাপয়েন্টমেন্ট বুকিং, স্ট্রেস/উদ্বেগ সাপোর্ট, নাকি জরুরি সহায়তা? '
-            'তাৎক্ষণিক বিপদে থাকলে এখনই Kaan Pete Roi helpline-এ +880 9612-119911 নম্বরে যোগাযোগ করুন বা কাছের জরুরি বিভাগে যান।'
-        )
-    if language == 'banglish':
-        return (
-            'Ami ekhane achi. Apni kon dhoroner help chan—platform use, assessment fill up, '
-            'appointment booking, stress/anxiety support, naki urgent help? '
-            'Immediate danger thakle ekhon-i Kaan Pete Roi helpline +880 9612-119911 e contact korun ba nearest emergency department e jan.'
-        )
     return (
         "I'm here with you. What kind of help do you need—using the platform, completing the assessment, "
         "booking an appointment, stress/anxiety support, or urgent help? "
@@ -253,22 +516,14 @@ def vague_help_response(language='en'):
 
 def has_doctor_or_booking_intent(message):
     lowered = (message or '').lower()
-    if any(term in lowered for term in ['consultation room', 'jitsi', 'video room']):
+    if any(term in lowered for term in ['account', 'register', 'registration', 'signup', 'sign up', 'login', 'log in', 'password', 'consultation room', 'jitsi', 'video room']):
         return False
     return any(term in lowered for term in DOCTOR_ASSESSMENT_INTENT_TERMS)
 
 
 def assessment_guidance_text(language='en', emergency=False):
     if emergency:
-        if language == 'bn':
-            return 'নিরাপদ হওয়ার পরে প্ল্যাটফর্মে অ্যাসেসমেন্ট প্রশ্নগুলো পূরণ করলে উপযুক্ত ডাক্তার/থেরাপিস্ট অপশন খুঁজতে সাহায্য করবে।'
-        if language == 'banglish':
-            return 'Safe howar por platform er assessment questions fill up korle suitable doctor/therapist option pete help korbe.'
         return 'After you are safe, completing the platform assessment questionnaire can help guide you toward suitable doctor or therapist options.'
-    if language == 'bn':
-        return 'উপযুক্ত ডাক্তার/থেরাপিস্ট পেতে আগে অ্যাসেসমেন্ট প্রশ্নগুলো সম্পূর্ণ করুন। আপনার উত্তরগুলো প্ল্যাটফর্মকে আপনার প্রয়োজন বুঝে ভালোভাবে গাইড করতে সাহায্য করে।'
-    if language == 'banglish':
-        return 'Suitable doctor/therapist pete age assessment questions complete korun. Apnar answers platform ke apnar need bujhte and better option guide korte help kore.'
     return 'To find suitable doctor or therapist options, please complete the assessment questionnaire first. Your answers help the platform understand your needs and guide you toward more relevant support.'
 
 
@@ -276,37 +531,33 @@ def assessment_first_response(message='', language='en'):
     base = assessment_guidance_text(language)
     lowered = (message or '').lower()
     booking_terms = ['book', 'booking', 'appointment', 'schedule', 'consultation']
-    if language == 'bn':
-        if any(term in lowered for term in booking_terms):
-            return f'{base} এরপর Doctors/appointment অংশে গিয়ে উপলব্ধ সময় বেছে অ্যাপয়েন্টমেন্ট বুক করুন।'
-        return base
-    if language == 'banglish':
-        if any(term in lowered for term in booking_terms):
-            return f'{base} Tarpor Doctors/appointment section e giye available time choose kore appointment book korun.'
-        return base
     if any(term in lowered for term in booking_terms):
         return f'{base} After completing it, go to the Doctors/appointment section, choose an available time, and continue with booking.'
     return base
 
 
 def is_breathing_tool_request(message):
-    lowered = (message or '').lower()
-    return any(term in lowered for term in BREATHING_TOOL_TERMS)
+    lowered = normalize_simple_message(message)
+    exact_phrases = {
+        'breathing exercise', 'where is the breathing exercise', 
+        'show me the breathing exercise', 'open the breathing exercise',
+        'start breathing exercise', 'start the breathing exercise',
+        'find the breathing exercise', 'where is the breathing section',
+        'breathing tool', 'guided breathing', 'guided breathing exercise'
+    }
+    if lowered in exact_phrases:
+        return True
+        
+    action_words = ['where', 'find', 'show', 'open', 'start', 'use']
+    tool_nouns = ['breathing exercise', 'breathing tool', 'breathing section']
+    
+    has_action = any(re.search(rf'\b{word}\b', lowered) for word in action_words)
+    has_noun = any(noun in lowered for noun in tool_nouns)
+    
+    return has_action and has_noun
 
 
 def breathing_tool_response(language='en'):
-    if language == 'bn':
-        return (
-            'এই Emergency Support পেজের Breathing Exercise অংশটি ব্যবহার করুন। ' 
-            'নিচে Breathing Exercise সেকশনে গিয়ে “Start Exercise” চাপুন। ' 
-            'এটি আপনাকে ধীরে শ্বাস নেওয়ার ধাপগুলো দেখিয়ে শরীর ও মন শান্ত করতে সাহায্য করবে।'
-        )
-    if language == 'banglish':
-        return (
-            'Ei Emergency Support page er Breathing Exercise section use korun. ' 
-            'Niche Breathing Exercise section e giye “Start Exercise” click korun. ' 
-            'Eta apnake slow breathing guide korbe, jeta calm down korte help korte pare.'
-        )
     return (
         'You can use the Breathing Exercise section on this Emergency Support page. ' 
         'Scroll down to the Breathing Exercise section and click “Start Exercise.” ' 
@@ -315,29 +566,11 @@ def breathing_tool_response(language='en'):
 
 
 def professional_support_note(language='en'):
-    if language == 'bn':
-        return 'এটি রোগ নির্ণয় নয়। সমস্যা তীব্র, দীর্ঘস্থায়ী বা দৈনন্দিন জীবনে বাধা দিলে অ্যাসেসমেন্ট পূরণ করে পেশাদার সহায়তার পরবর্তী ধাপ নিন।'
-    if language == 'banglish':
-        return 'Eta diagnosis na. Problem jodi intense, long-term, ba daily life e effect kore, assessment complete kore professional support er next step nin.'
     return 'If this feels severe, keeps happening, or affects daily life, complete the assessment questionnaire and consider professional support.'
 
 
 def crisis_response(language='en', doctors=None):
     doctor_text = assessment_guidance_text(language, emergency=True)
-    if language == 'bn':
-        return (
-            'আপনি আমাকে বলেছেন বলে ধন্যবাদ। এটা জরুরি মনে হচ্ছে, আর এখন আপনার নিরাপত্তাই সবচেয়ে গুরুত্বপূর্ণ। '
-            'যদি আপনি নিজেকে আঘাত করার ঝুঁকিতে থাকেন, নিরাপদ থাকতে না পারেন, অথবা এটি মেডিক্যাল ইমার্জেন্সি হয়, এখনই জরুরি সেবা নিন বা নিকটস্থ জরুরি বিভাগে যান। '
-            'Kaan Pete Roi helpline-এ +880 9612-119911 নম্বরে যোগাযোগ করতে পারেন। সম্ভব হলে ক্ষতি করতে পারে এমন জিনিস থেকে দূরে যান এবং একজন বিশ্বস্ত মানুষকে আপনার পাশে থাকতে বলুন। '
-            f'{doctor_text}'
-        )
-    if language == 'banglish':
-        return (
-            'Apni bolechen bole dhonnobad. Eta urgent mone hocche, ar ekhon apnar safety shobcheye important. '
-            'Jodi nijeke harm korar risk thake, safe thakte na paren, ba medical emergency hoy, ekhon-i emergency help nin. '
-            'Kaan Pete Roi helpline +880 9612-119911 e contact korte paren, ba nearest emergency department e jan. '
-            f'{doctor_text}'
-        )
     return (
         "I'm really glad you told me. This sounds urgent, and your safety matters most right now. "
         "If you might hurt yourself, feel unable to stay safe, or this is a medical emergency, please call emergency services now or go to the nearest emergency room. "
@@ -400,6 +633,27 @@ def retrieve_context(query, top_k=4, minimum_score=0.18, source_types=None):
             scored.append((score, chunk))
 
     scored.sort(key=lambda item: item[0], reverse=True)
+
+    # RAG retrieval debug logging for presentation/testing
+    retrieved_chunks = [
+        {
+            'score': round(score, 4),
+            'title': chunk.title,
+            'url': chunk.url,
+        }
+        for score, chunk in scored[:top_k]
+    ]
+
+    print("===== RAG RETRIEVAL DEBUG =====")
+    print("Retrieved chunks:", len(retrieved_chunks))
+    for index, item in enumerate(retrieved_chunks, 1):
+        print(f"Chunk {index}:")
+        print("Title:", item['title'])
+        print("Score:", item['score'])
+        print("URL:", item['url'])
+        print("------------------------------")
+    print("================================")
+
     return [
         {
             'score': round(score, 4),
@@ -434,6 +688,7 @@ def generate_platform_response(message, contexts, history=None, language='en', d
 def should_use_direct_platform_answer(message):
     lowered = message.lower()
     direct_terms = [
+        'account', 'register', 'registration', 'signup', 'sign up', 'login', 'log in', 'password',
         'appointment', 'appointments', 'book', 'booking', 'schedule',
         'service', 'services', 'offer', 'offers',
         'assessment', 'phq', 'gad', 'screening',
@@ -448,23 +703,19 @@ def should_use_direct_platform_answer(message):
 
 
 def build_system_prompt(language='en', platform_mode=False):
-    if language == 'bn':
-        language_rule = "Reply in Bangla because the user is writing in Bangla."
-    elif language == 'banglish':
-        language_rule = "Reply in simple Banglish because the user is using Banglish."
-    else:
-        language_rule = "Reply in English unless the user switches language."
+    language_rule = "Reply only in English."
     source_rule = (
-        "You are the offline AI assistant for a MindLift. "
+        "You are MindLift’s AI mental health support assistant. "
         "Use only the provided platform context for platform-specific facts. "
         if platform_mode
-        else "You are an offline AI mental health support assistant. "
+        else "You are MindLift’s AI mental health support assistant. "
     )
     return (
         f"{source_rule}"
         "Your personality is calm, caring, professional, emotionally supportive, and friendly. "
         "You are not a licensed doctor and must not claim to diagnose, prescribe medicine, or replace therapy. "
         "Use recent conversation context so the user does not need to repeat themselves. "
+        "Answer the CURRENT user message first. Retrieved context supports the answer but must not redefine the user's current topic. If the current message is clearly about breathing, do not switch the answer to sleep, depression, or another unrelated topic. "
         "For mental health topics, validate feelings, ask one gentle follow-up when useful, and suggest professional support when symptoms are persistent, severe, or impairing daily life. "
         "If the user asks for a doctor, therapist, appointment, booking, consultation, or professional support, instruct them to complete the assessment questionnaire first instead of listing doctor names. "
         "For crisis, self-harm, suicide, violence, or medical emergency, prioritize immediate safety and Kaan Pete Roi helpline at +880 9612-119911. "
@@ -475,29 +726,98 @@ def build_system_prompt(language='en', platform_mode=False):
     )
 
 
+def has_tried_and_failed_breathing(history_text, current_message):
+    # Temporarily normalize the current message and history to detect breathing reliably
+    lowered_msg = normalize_chatbot_terms(current_message).lower()
+    
+    failure_terms = [
+        'tried breathing', 'tried deep breathing', 'tried the breathing exercise', 
+        'breathing didn\'t help', 'breathing did not help', 
+        'deep breathing doesn\'t help', 'deep breathing does not help', 
+        'breathing exercise is not helping', 'breathing made it worse', 
+        'already tried the breathing exercise'
+    ]
+    has_failure = any(term in lowered_msg for term in failure_terms)
+    
+    if has_failure:
+        return True
+        
+    # Check narrow follow-up case (previous user message + current failure message)
+    short_failure_terms = [
+        "didn't help", "did not help", "doesn't help", "does not help",
+        "not helping", "not working", "made it worse", "made me feel worse", "tried that"
+    ]
+    has_short_failure = any(term in lowered_msg for term in short_failure_terms)
+    
+    if has_short_failure:
+        # Extract all user messages to find the IMMEDIATELY previous one
+        user_messages = re.findall(
+            r'^user:\s*(.+)$',
+            history_text.lower(),
+            flags=re.MULTILINE | re.IGNORECASE
+        )
+        if user_messages:
+            prev_user_msg_raw = user_messages[-1]
+            prev_user_msg = normalize_chatbot_terms(prev_user_msg_raw).lower()
+            if any(term in prev_user_msg for term in ['breathing', 'breath', 'breathe']):
+                return True
+                
+    return False
+
 def generate_general_response(message, history=None, language='en', doctors=None, contexts=None):
     contexts = contexts if contexts is not None else retrieve_wellness_context(message)
     context_text = format_contexts_for_prompt(contexts)
     system_prompt = build_system_prompt(language)
+    history_text_for_failure = format_history(history or [])
     user_prompt = (
-        f"Recent conversation:\n{format_history(history or [])}\n\n"
+        f"Recent conversation:\n{history_text_for_failure}\n\n"
         f"Curated wellness context:\n{context_text or 'No matching curated wellness document was found.'}\n\n"
         "Assessment-first rule: Do not list doctor names. If the user wants doctor/therapist/appointment guidance, tell them to complete the assessment questionnaire first so the platform can guide them toward suitable support.\n\n"
         f"User message: {message}"
     )
     response = compact_response(ai_chat(system_prompt, user_prompt))
     if response and not is_low_quality_reply(response):
+        if is_breathing_related_wellness(message) and not is_breathing_tool_request(message) and not has_tried_and_failed_breathing(history_text_for_failure, message):
+            response += ' ' + get_breathing_cta(language)
         return response
-    return wellness_context_fallback(message, contexts, language, doctors)
+    
+    fallback_response = wellness_context_fallback(message, contexts, language, doctors)
+    if is_breathing_related_wellness(message) and not is_breathing_tool_request(message) and not has_tried_and_failed_breathing(history_text_for_failure, message):
+        fallback_response += ' ' + get_breathing_cta(language)
+    return fallback_response
+
+def get_breathing_cta(language='en'):
+    return 'You can also use the guided Quick Breathing Exercise available on this page. Scroll down to the Breathing Exercise section and select “Start Exercise” if you would prefer guided pacing.'
 
 
 def retrieve_wellness_context(message, top_k=4):
-    return retrieve_context(
+    contexts = retrieve_context(
         message,
         top_k=top_k,
         minimum_score=0.04,
         source_types=WELLNESS_SOURCE_TYPES,
     )
+    
+    if is_breathing_related_wellness(message):
+        def breathing_score(chunk):
+            score = chunk['score']
+            title = (chunk.get('title') or '').lower()
+            content = (chunk.get('content') or '').lower()
+            combined = f"{title} {content}"
+            # Give a massive boost to actual breathing exercise / panic content
+            if 'slow breathing exercises' in title or 'panic' in title:
+                score += 10.0
+            elif 'breath' in combined or 'panic' in combined or 'anxi' in combined or 'grounding' in combined:
+                score += 5.0
+            # Heavily penalize pure sleep content
+            if 'sleep' in combined and 'breath' not in combined:
+                score -= 10.0
+            elif 'sleep' in title:
+                score -= 5.0
+            return score
+        contexts.sort(key=breathing_score, reverse=True)
+        
+    return contexts
 
 
 def format_contexts_for_prompt(contexts):
@@ -512,76 +832,118 @@ def format_contexts_for_prompt(contexts):
 
 
 def chatbot_reply(message, user=None, session_id=None, django_session_key=''):
+    original_message = message
     message = sanitize_message(message)
-    language = detect_language(message)
+    normalized_message = normalize_chatbot_terms(message)
+    language = detect_language(normalized_message)
     chat_session = get_or_create_chat_session(session_id, user, django_session_key, language)
     history = get_recent_history(chat_session)
     history_text = ' '.join(
-        [message] + [item.content for item in history if item.role == 'user']
+        [normalized_message] + [item.content for item in history if item.role == 'user']
     )
-    crisis = is_crisis_query(message)
-    vague_help = (not crisis) and is_vague_help_request(message)
-    breathing_tool_request = (not crisis) and (not vague_help) and is_breathing_tool_request(message)
-    doctor_or_booking_intent = (not crisis) and (not vague_help) and (not breathing_tool_request) and has_doctor_or_booking_intent(message)
+    crisis = is_crisis_query(normalized_message)
+    medical_breathing_red_flag = is_medical_breathing_red_flag(normalized_message)
+    generic_medical_emergency = is_generic_medical_emergency(normalized_message)
+    medical = medical_breathing_red_flag or generic_medical_emergency
+    is_emergency = crisis or medical
+    
+    greeting = is_greeting_only(normalized_message)
+    casual_conversation = (not is_emergency) and (not greeting) and is_casual_conversation(normalized_message)
+    vague_help = (not is_emergency) and (not greeting) and (not casual_conversation) and is_vague_help_request(normalized_message)
+    breathing_tool_request = (not is_emergency) and (not greeting) and (not casual_conversation) and (not vague_help) and is_breathing_tool_request(normalized_message)
+    doctor_or_booking_intent = (not is_emergency) and (not greeting) and (not casual_conversation) and (not vague_help) and (not breathing_tool_request) and has_doctor_or_booking_intent(normalized_message)
     symptoms = extract_symptoms_from_history(history_text)
-    recommended_doctors = recommend_doctors_for_symptoms(symptoms, crisis=crisis, limit=3) if crisis else []
-    if crisis:
+    recommended_doctors = recommend_doctors_for_symptoms(symptoms, crisis=is_emergency, limit=3) if is_emergency else []
+    
+    if is_emergency:
         category = 'crisis'
-    elif vague_help:
-        category = 'clarification'
+    elif greeting:
+        category = 'greeting'
+    elif casual_conversation:
+        category = 'casual'
     elif breathing_tool_request:
         category = 'platform_specific'
+    elif vague_help:
+        category = 'clarification'
     elif doctor_or_booking_intent:
         category = 'platform_specific'
     else:
-        category = classify_query(message)
+        category = classify_query(normalized_message)
     contexts = []
     used_rag = False
 
-    if not is_duplicate_recent_user_message(chat_session, message):
+    if not is_duplicate_recent_user_message(chat_session, original_message):
         ChatMessage.objects.create(
             session=chat_session,
             role='user',
-            content=message,
+            content=original_message,
             category=category,
             metadata={'language': language, 'symptoms': symptoms},
         )
 
-    if crisis:
+    if medical and crisis:
+        response = f"{crisis_response(language, recommended_doctors)} {medical_breathing_response(language, recommended_doctors) if medical_breathing_red_flag else generic_medical_response(language, recommended_doctors)}"
+        EmergencyLog.objects.create(
+            session=chat_session,
+            user=user if getattr(user, 'is_authenticated', False) else None,
+            message=f'[redacted combined emergency message, length={len(original_message)}]',
+            detected_terms=detect_crisis_terms(normalized_message),
+            risk_level='critical',
+            recommended_action='Contact Kaan Pete Roi helpline at +880 9612-119911 or go to nearest emergency department immediately.',
+        )
+    elif medical:
+        response = medical_breathing_response(language, recommended_doctors) if medical_breathing_red_flag else generic_medical_response(language, recommended_doctors)
+        EmergencyLog.objects.create(
+            session=chat_session,
+            user=user if getattr(user, 'is_authenticated', False) else None,
+            message=f'[redacted medical emergency message, length={len(original_message)}]',
+            detected_terms=detect_crisis_terms(normalized_message),
+            risk_level='critical',
+            recommended_action='Seek immediate medical care or go to nearest emergency department.',
+        )
+    elif crisis:
         response = crisis_response(language, recommended_doctors)
         EmergencyLog.objects.create(
             session=chat_session,
             user=user if getattr(user, 'is_authenticated', False) else None,
-            message=f'[redacted crisis message, length={len(message)}]',
-            detected_terms=detect_crisis_terms(message),
+            message=f'[redacted crisis message, length={len(original_message)}]',
+            detected_terms=detect_crisis_terms(normalized_message),
             risk_level='critical',
             recommended_action='Contact Kaan Pete Roi helpline at +880 9612-119911 or go to the nearest emergency department.',
         )
+    elif greeting:
+        response = greeting_response(language)
+    elif casual_conversation:
+        # Route to Gemini directly without RAG
+        system_prompt = build_system_prompt(language)
+        user_prompt = f"Recent conversation:\n{format_history(history or [])}\n\nUser message: {message}\n\nThis is a casual conversation. Keep your reply natural, conversational, very short, and bounded to your role as MindLift's mental wellness support assistant. Do not give wellness advice or recommend doctors unless asked."
+        ai_resp = ai_chat(system_prompt, user_prompt)
+        response = compact_response(ai_resp) or f"I'm MindLift's mental wellness support assistant. I'm here if you'd like to talk or need help using MindLift."
     elif vague_help:
         response = vague_help_response(language)
     elif breathing_tool_request:
         response = breathing_tool_response(language)
     elif doctor_or_booking_intent:
-        response = assessment_first_response(message, language)
+        response = assessment_first_response(normalized_message, language)
     elif category == 'platform_specific':
         try:
-            contexts = retrieve_context(message)
+            contexts = retrieve_context(normalized_message)
         except Exception as exc:
             logger.warning('Chatbot knowledge lookup unavailable: %s', exc)
             contexts = []
         used_rag = bool(contexts)
         if contexts:
-            response = generate_platform_response(message, contexts, history, language, recommended_doctors)
+            response = generate_platform_response(normalized_message, contexts, history, language, recommended_doctors)
         else:
-            response = platform_context_fallback(message, [], language, recommended_doctors)
+            response = platform_context_fallback(normalized_message, [], language, recommended_doctors)
     else:
         try:
-            contexts = retrieve_wellness_context(message)
+            contexts = retrieve_wellness_context(normalized_message)
         except Exception as exc:
             logger.warning('Wellness knowledge lookup unavailable: %s', exc)
             contexts = []
         used_rag = bool(contexts)
-        response = generate_general_response(message, history, language, recommended_doctors, contexts)
+        response = generate_general_response(normalized_message, history, language, recommended_doctors, contexts)
 
     sources = [_source_payload(context) for context in contexts]
     ChatMessage.objects.create(
@@ -597,90 +959,97 @@ def chatbot_reply(message, user=None, session_id=None, django_session_key=''):
         },
     )
     trim_chat_session_messages(chat_session)
-    update_session_title(chat_session, message, language)
+    update_session_title(chat_session, original_message, language)
     return {
         'response': response,
         'category': category,
         'used_rag': used_rag,
         'session_id': str(chat_session.id),
         'language': language,
-        'is_emergency': crisis,
+        'is_emergency': is_emergency,
         'doctors': serialize_doctors(recommended_doctors),
         'sources': sources,
     }
 
 
 def safe_fallback_response(message, language='en', doctors=None):
-    if is_crisis_query(message):
+    # Normalize the message for consistent fallback safety checks
+    normalized_message = normalize_chatbot_terms(message)
+    
+    crisis = is_crisis_query(normalized_message)
+    medical_breathing = is_medical_breathing_red_flag(normalized_message)
+    generic_medical = is_generic_medical_emergency(normalized_message)
+    medical = medical_breathing or generic_medical
+    
+    if crisis and medical:
+        medical_resp = medical_breathing_response(language, doctors) if medical_breathing else generic_medical_response(language, doctors)
+        return f"{crisis_response(language, doctors)} {medical_resp}"
+    elif medical:
+        return medical_breathing_response(language, doctors) if medical_breathing else generic_medical_response(language, doctors)
+    elif crisis:
         return crisis_response(language, doctors)
+    elif is_breathing_tool_request(normalized_message):
+        return breathing_tool_response(language)
 
-    lowered = message.lower()
-    doctor_text = assessment_guidance_text(language) if has_doctor_or_booking_intent(message) else ''
-    if language == 'bn':
-        if any(word in lowered for word in ['anxiety', 'panic', 'anxious']) or any(term in message for term in SYMPTOM_KEYWORDS['anxiety']['bn']):
-            return f'এটা খুব অস্বস্তিকর লাগতে পারে। একটু ধীরে শ্বাস নিন: ৪ গণনা করে শ্বাস নিন, ৬ গণনা করে ছাড়ুন। উদ্বেগ বারবার হলে অ্যাসেসমেন্ট পূরণ করে পেশাদার সহায়তার পরবর্তী ধাপ নেওয়া সহায়ক হতে পারে। {doctor_text}'
-        if any(word in lowered for word in ['sad', 'depressed', 'hopeless']) or any(term in message for term in SYMPTOM_KEYWORDS['depression']['bn']):
-            return f'আপনার কষ্টটা সত্যিই ভারী শোনাচ্ছে। আপনি একা নন। একজন বিশ্বস্ত মানুষকে জানান এবং প্রয়োজন হলে অ্যাসেসমেন্ট পূরণ করে পেশাদার সহায়তার পরবর্তী ধাপ নেওয়া ভালো হতে পারে। {doctor_text}'
-        if any(word in lowered for word in ['stress', 'overwhelmed', 'burnout']) or any(term in message for term in SYMPTOM_KEYWORDS['stress']['bn']):
-            return f'একসাথে অনেক চাপ এলে এমন লাগা স্বাভাবিক। এখন একটি ছোট কাজ বেছে নিন, একটু বিরতি নিন, এবং ধীরে শ্বাস নিন। চাপ দীর্ঘদিন থাকলে পেশাদার সাহায্য নিন। {doctor_text}'
-        if any(term in lowered for term in ['sleep', 'insomnia', 'cannot sleep', 'cant sleep']) or any(term in message for term in SYMPTOM_KEYWORDS['sleep']['bn']):
-            return f'ঘুম না হওয়া শরীর ও মনের জন্য খুব ক্লান্তিকর। আজ রাতে আলো কমিয়ে, স্ক্রিন থেকে বিরতি নিয়ে, ধীরে শ্বাস নেওয়ার চেষ্টা করুন। সমস্যা চলতে থাকলে অ্যাসেসমেন্ট পূরণ করে পেশাদার সহায়তার পরবর্তী ধাপ নেওয়া ভালো। {doctor_text}'
-        return f'আমি আপনার সাথে আছি। কী হয়েছে আরেকটু বলবেন? আমি সহানুভূতির সাথে সাহায্য করার চেষ্টা করব। {doctor_text}'
-
-    if language == 'banglish':
-        if any(word in lowered for word in ['anxiety', 'panic', 'tension']):
-            return f'Eta khub uncomfortable lagte pare. Ektu slow breathing try korun: 4 count inhale, 6 count exhale. Anxiety bar bar daily life e problem korle assessment complete kore professional support er next step neya helpful hote pare. {doctor_text}'
-        if any(word in lowered for word in ['sad', 'depressed', 'mon kharap', 'hopeless']):
-            return f'Apnar kosto ta heavy shonacche. Apni eka na. Trusted karo sathe kotha bolun, ar eta jodi choltei thake tahole assessment complete kore professional support er next step nite paren. {doctor_text}'
-        if any(word in lowered for word in ['stress', 'overwhelmed', 'pressure']):
-            return f'Onek pressure ekshathe ele emon laga normal. Akhon ekta choto next step choose korun, ektu pause nin, and slow breathing korun. Long-term stress hole professional support helpful. {doctor_text}'
-        return f'Ami ekhane achi. Ki hocche aro ektu bolle ami short kore support korte parbo. {doctor_text}'
+    lowered = normalized_message.lower()
+    doctor_text = assessment_guidance_text(language) if has_doctor_or_booking_intent(normalized_message) else ''
+    
+    # Track if breathing context was matched so we can append CTA if needed
+    matched_breathing_wellness = is_breathing_related_wellness(normalized_message)
+    
+    # NEW: Detect informational intent vs personal disclosure
+    is_informational = is_informational_query(normalized_message)
+    
+    # Avoid repetitive CTA if they already tried breathing and it failed
+    failed_breathing = False
+    failure_terms = [
+        'tried breathing', 'tried deep breathing', 'tried the breathing exercise', 
+        'breathing didn\'t help', 'breathing did not help', 
+        'deep breathing doesn\'t help', 'deep breathing does not help', 
+        'breathing exercise is not helping', 'breathing made it worse', 
+        'already tried the breathing exercise'
+    ]
+    if any(term in lowered for term in failure_terms):
+        failed_breathing = True
+        
+    cta = ' ' + get_breathing_cta(language) if matched_breathing_wellness and not failed_breathing else ''
 
     if any(word in lowered for word in ['anxiety', 'panic', 'anxious']):
-        return f"That sounds really uncomfortable. Try slowing your breathing for a moment: breathe in for 4 counts, then out for 6. If anxiety keeps interfering with daily life, completing the assessment questionnaire can help guide the next support step. {doctor_text}"
+        return f"That sounds really uncomfortable. Try slowing your breathing for a moment: breathe in for 4 counts, then out for 6. If anxiety keeps interfering with daily life, completing the assessment questionnaire can help guide the next support step. {doctor_text}{cta}".strip()
     if any(word in lowered for word in ['sad', 'depressed', 'hopeless']):
-        return f"I'm sorry you're feeling this heaviness. You do not have to sort it out alone. Consider reaching out to someone you trust, and if this has been lasting or worsening, completing the assessment questionnaire can help guide you toward suitable support. {doctor_text}"
+        return f"I'm sorry you're feeling this heaviness. You do not have to sort it out alone. Consider reaching out to someone you trust, and if this has been lasting or worsening, completing the assessment questionnaire can help guide you toward suitable support. {doctor_text}".strip()
     if any(word in lowered for word in ['stress', 'overwhelmed', 'burnout']):
-        return f"It makes sense to feel overloaded when too much is landing at once. Pick one small next step, pause anything non-urgent, and take a few slow breaths. Professional support can also help if stress is becoming hard to manage. {doctor_text}"
+        return f"It makes sense to feel overloaded when too much is landing at once. Pick one small next step, pause anything non-urgent, and take a few slow breaths. Professional support can also help if stress is becoming hard to manage. {doctor_text}{cta}".strip()
     if any(term in lowered for term in ['sleep', 'insomnia', 'cannot sleep', 'cant sleep', "can't sleep"]):
-        return f"Not being able to sleep can make everything feel harder. Try keeping the room dark and cool, put screens away for a bit, and do a few slow breaths. If sleep problems continue, completing the assessment questionnaire can help guide you toward suitable support. {doctor_text}"
-    return f"I'm here with you. Tell me a little more about what's going on, and I'll do my best to support you. {doctor_text}"
+        return f"Not being able to sleep can make everything feel harder. Try keeping the room dark and cool, put screens away for a bit, and do a few slow breaths. If sleep problems continue, completing the assessment questionnaire can help guide you toward suitable support. {doctor_text}".strip()
+    
+    if matched_breathing_wellness:
+        return f"I hear that your breathing is getting fast, which often happens with anxiety. {cta}".strip()
+        
+    if is_informational:
+        return "I couldn't find reliable information for that term. Please check the spelling or provide a little more detail."
+
+    return f"I'm here with you. Tell me a little more about what's going on, and I'll do my best to support you. {doctor_text}".strip()
 
 
 def platform_context_fallback(message, contexts, language='en', doctors=None):
     lowered = message.lower()
     if any(word in lowered for word in ['book', 'appointment', 'schedule']):
         return assessment_first_response(message, language)
-    if any(word in lowered for word in ['account', 'login', 'register', 'password', 'signup', 'sign up']):
-        if language == 'bn':
-            return 'অ্যাকাউন্টের জন্য Register পেজে গিয়ে patient বা doctor হিসেবে সাইন আপ করুন। লগইন করার পর আপনার role অনুযায়ী dashboard খুলবে। পাসওয়ার্ড বা Google login সমস্যায় login পেজের নির্দেশনা অনুসরণ করুন বা admin/support এ জানান।'
-        if language == 'banglish':
-            return 'Account er jonno Register page theke patient ba doctor hisebe sign up korun. Login korle role onujayi dashboard open hobe. Password ba Google login issue hole login page er instruction follow korun or support/admin ke bolun.'
-        return 'Use the Register page to create a patient or doctor account. After login, the platform opens the dashboard for your role. For password or Google login trouble, follow the login page guidance or contact support/admin.'
+    if any(word in lowered for word in ['account', 'login', 'register', 'registration', 'password', 'signup', 'sign up', 'log in']):
+        return 'The public Register page creates Patient accounts. Doctor and Administrator accounts are created by an Admin through the Admin interface. After login, each user is directed to the appropriate role-based dashboard. For password or Google login trouble, follow the login page guidance or contact support/admin.'
     if any(word in lowered for word in ['service', 'services', 'offer', 'offers']):
-        if language == 'bn':
-            return 'এই প্ল্যাটফর্মে পেশাদার কনসালটেশন, মানসিক স্বাস্থ্য অ্যাসেসমেন্ট, ডাক্তার খোঁজা, অ্যাপয়েন্টমেন্ট বুকিং, ওয়েলনেস ব্লগ, প্রেসক্রিপশন, দৈনিক স্বাস্থ্য টাস্ক এবং Kaan Pete Roi helpline সাপোর্ট আছে।'
-        if language == 'banglish':
-            return 'Ei platform e mental health assessment, doctor recommendation, appointment booking, Jitsi consultation, demo payment, prescription, daily tasks, dashboards, blogs, and Kaan Pete Roi helpline support ache.'
         return (
             'The platform supports mental wellness care through professional consultations, mental health assessments, '
             'doctor discovery, appointment booking, published wellness blogs, prescriptions, daily health tasks, '
             'and emergency guidance that directs immediate danger to Kaan Pete Roi helpline at +880 9612-119911.'
         )
     if any(word in lowered for word in ['assessment', 'phq', 'gad', 'screening']):
-        if language == 'bn':
-            return 'প্ল্যাটফর্মে ডিপ্রেশন ও উদ্বেগ স্ক্রিনিংয়ের জন্য PHQ-9 এবং GAD-7 অ্যাসেসমেন্ট আছে। অ্যাসেসমেন্ট শেষে উপযুক্ত ডাক্তার রেকমেন্ডেশন পাওয়া যায়।'
-        if language == 'banglish':
-            return 'Assessment page e core mental health questions answer korle platform severity bujhte help kore and suitable doctor recommend kore. Dynamic follow-up questions need hole same flow e ashe.'
         return (
-            'The platform offers mental health assessments, including PHQ-9 and GAD-7 screening for depression and anxiety. '
-            'After completing an assessment, the platform can show severity information and recommend suitable doctors.'
+            "MindLift's main assessment uses 10 required questions to understand the patient's current mental wellness needs and support doctor recommendations. "
+            "The platform also includes separate PHQ-9 and GAD-7 clinical screening for depression and anxiety."
         )
     if any(word in lowered for word in ['hotline', 'emergency', 'crisis', 'center']):
-        if language == 'bn':
-            return 'জরুরি সহায়তার জন্য emergency পেজ ব্যবহার করুন এবং Kaan Pete Roi helpline-এ +880 9612-119911 নম্বরে যোগাযোগ করুন। তাৎক্ষণিক বিপদ হলে নিকটস্থ ইমার্জেন্সি বিভাগে যান।'
-        if language == 'banglish':
-            return 'Emergency hole emergency page use korun and Kaan Pete Roi helpline +880 9612-119911 e contact korun. Immediate danger thakle nearest emergency department e jan.'
         return (
             'For urgent support, use the emergency page and contact Kaan Pete Roi helpline at +880 9612-119911. '
             'If there is immediate danger or a medical emergency, contact local emergency services or go to the nearest emergency room.'
@@ -688,28 +1057,12 @@ def platform_context_fallback(message, contexts, language='en', doctors=None):
     if any(word in lowered for word in ['recommendation', 'recommendations', 'doctor recommend']):
         return assessment_first_response(message, language)
     if any(word in lowered for word in ['consultation', 'jitsi', 'room', 'video']):
-        if language == 'bn':
-            return 'ভিডিও কনসালটেশন Jitsi দিয়ে চলে এবং পেজটি AJAX polling ব্যবহার করে। রুম সময়ের ১০ মিনিট আগে খোলে, ডাক্তার শুরু করলে রোগী ভিডিওতে ঢুকতে পারে।'
-        if language == 'banglish':
-            return 'Consultation room Jitsi use kore, ar live status AJAX polling diye update hoy. Room schedule er 10 min age open hoy, doctor start korle patient video te join korte pare.'
         return 'Video consultations use Jitsi with AJAX polling for live status. The room opens 10 minutes before schedule, and patients wait until the doctor starts or joins the session.'
     if any(word in lowered for word in ['payment', 'demo', 'pay']):
-        if language == 'bn':
-            return 'এই প্ল্যাটফর্মে এখন ডেমো পেমেন্ট বুকিং ফ্লো আছে। বাস্তব টাকা চার্জ করা হয় না, কিন্তু বুকিং কনফার্মেশনের মতো অভিজ্ঞতা দেখানো হয়।'
-        if language == 'banglish':
-            return 'Payment ekhane demo booking flow. Real taka charge hoy na, kintu booking confirmation er experience test kora jay.'
         return 'This project uses a demo payment booking flow. It does not charge real money, but it keeps the booking confirmation experience available for testing.'
     if any(word in lowered for word in ['prescription', 'task', 'tasks', 'daily']):
-        if language == 'bn':
-            return 'কনসালটেশন শেষে ডাক্তার প্রেসক্রিপশন ও দৈনিক টাস্ক দিতে পারেন। রোগী ড্যাশবোর্ড থেকে এগুলো দেখতে ও টাস্ক সম্পন্ন হিসেবে মার্ক করতে পারে।'
-        if language == 'banglish':
-            return 'Consultation seshe doctor prescription and daily tasks dite pare. Patient dashboard theke prescription dekhte parbe and task complete mark korte parbe.'
         return 'After a consultation, doctors can save prescriptions and assign daily tasks. Patients can view prescriptions and mark assigned tasks from their dashboard.'
     if any(word in lowered for word in ['dashboard', 'dashboards']):
-        if language == 'bn':
-            return 'রোল অনুযায়ী আলাদা ড্যাশবোর্ড আছে: patient, doctor, এবং admin। Patient dashboard appointment, task, prescription ও assessment flow দেখায়।'
-        if language == 'banglish':
-            return 'Role onujayi dashboard alada: patient, doctor, admin. Patient dashboard e appointments, tasks, prescriptions, and assessment access thake.'
         return 'The platform has role-based dashboards for patients, doctors, and admins. Patient dashboards show appointments, tasks, prescriptions, and assessment access.'
 
     if not contexts:
@@ -719,7 +1072,7 @@ def platform_context_fallback(message, contexts, language='en', doctors=None):
     answer = best['content'].strip()
     if len(answer) > 700:
         answer = answer[:700].rsplit(' ', 1)[0] + '...'
-    prefix = 'প্ল্যাটফর্ম তথ্য থেকে যা পেলাম: ' if language == 'bn' else 'Here is what I found in the platform information: '
+    prefix = 'Here is what I found in the platform information: '
     return compact_response(f'{prefix}{answer}')
 
 
@@ -733,7 +1086,18 @@ def wellness_context_fallback(message, contexts, language='en', doctors=None):
 
     best = contexts[0]
     content = re.sub(r'\s+', ' ', best.get('content', '')).strip()
-    suggested = extract_doc_section(content, 'Suggested response') or extract_doc_section(content, 'Quick support')
+    
+    suggested = ''
+    if is_informational_query(message):
+        suggested = (
+            extract_doc_section(content, 'Summary') or 
+            extract_doc_section(content, 'Definition') or 
+            extract_doc_section(content, 'Overview')
+        )
+    
+    if not suggested:
+        suggested = extract_doc_section(content, 'Suggested response') or extract_doc_section(content, 'Quick support')
+        
     if not suggested:
         suggested = content
 
@@ -747,6 +1111,17 @@ def wellness_context_fallback(message, contexts, language='en', doctors=None):
     assessment_note = f" {assessment_guidance_text(language)}" if has_doctor_or_booking_intent(message) else ''
     return compact_response(f"{suggested} {note}{assessment_note}")
 
+
+def is_informational_query(message):
+    lowered = message.lower().strip()
+    patterns = [
+        r'^what is \b',
+        r'^what does \b.* mean',
+        r'^define \b',
+        r'^definition of \b',
+        r'^explain \b'
+    ]
+    return any(re.search(p, lowered) for p in patterns)
 
 def is_low_quality_reply(text):
     cleaned = re.sub(r'[^a-z0-9\s]', ' ', (text or '').lower())
@@ -795,23 +1170,32 @@ def strip_doc_metadata(text):
     return text
 
 
-def ai_chat(system_prompt, user_prompt):
+def ai_chat(
+    system_prompt,
+    user_prompt,
+    *,
+    compact=True,
+    max_output_tokens=None,
+    timeout=None,
+    debug=True,
+    raise_errors=False,
+):
     if not getattr(settings, 'CHATBOT_AI_ENABLED', False):
         return ''
     provider = (getattr(settings, 'CHATBOT_AI_PROVIDER', 'gemini') or '').lower()
     if provider == 'gemini':
-        return gemini_chat(system_prompt, user_prompt)
+        return gemini_chat(system_prompt, user_prompt, compact=compact, max_output_tokens=max_output_tokens, timeout=timeout, raise_errors=raise_errors)
     if provider in ('openai_compatible', 'openai-compatible'):
-        return openai_compatible_chat(system_prompt, user_prompt)
+        return openai_compatible_chat(system_prompt, user_prompt, compact=compact, max_output_tokens=max_output_tokens, timeout=timeout, debug=debug, raise_errors=raise_errors)
     logger.warning('Unsupported chatbot provider %s; using local fallback.', provider)
     return ''
 
 
 
-def gemini_chat(system_prompt, user_prompt):
+def gemini_chat(system_prompt, user_prompt, compact=True, max_output_tokens=None, timeout=None, raise_errors=False):
     api_key = getattr(settings, 'GEMINI_API_KEY', '')
-    model = getattr(settings, 'GEMINI_MODEL', 'gemini-1.5-flash')
-    timeout = getattr(settings, 'CHATBOT_TIMEOUT', 6)
+    model = getattr(settings, 'GEMINI_MODEL', 'gemini-3.8-flash')
+    timeout_val = timeout if timeout is not None else getattr(settings, 'CHATBOT_TIMEOUT', 60)
     if not api_key:
         return ''
 
@@ -824,9 +1208,13 @@ def gemini_chat(system_prompt, user_prompt):
         'contents': [{'role': 'user', 'parts': [{'text': user_prompt}]}],
         'generationConfig': {
             'temperature': 0.35,
-            'maxOutputTokens': 220,
         },
     }
+    if max_output_tokens is not None:
+        payload['generationConfig']['maxOutputTokens'] = max_output_tokens
+    else:
+        payload['generationConfig']['maxOutputTokens'] = 220
+        
     req = request.Request(
         url,
         data=json.dumps(payload).encode('utf-8'),
@@ -834,23 +1222,34 @@ def gemini_chat(system_prompt, user_prompt):
         method='POST',
     )
     try:
-        with request.urlopen(req, timeout=timeout) as response:
+        with request.urlopen(req, timeout=timeout_val) as response:
             data = json.loads(response.read().decode('utf-8'))
-        parts = data.get('candidates', [{}])[0].get('content', {}).get('parts', [])
+        candidate = data.get('candidates', [{}])[0]
+        parts = candidate.get('content', {}).get('parts', [])
         text = ' '.join(part.get('text', '') for part in parts).strip()
-        return compact_response(text)
+        finish_reason = candidate.get('finishReason')
+        text = clean_incomplete_response(text, finish_reason)
+        if compact:
+            return compact_response(text)
+        return text.strip()
     except Exception as exc:
+        if raise_errors:
+            raise
         logger.warning('Gemini chatbot unavailable; using local fallback: %s', exc)
         return ''
 
 
 
-def openai_compatible_chat(system_prompt, user_prompt):
+def openai_compatible_chat(system_prompt, user_prompt, compact=True, max_output_tokens=None, timeout=None, debug=True, raise_errors=False):
     api_key = getattr(settings, 'OPENAI_COMPAT_API_KEY', '')
-    base_url = getattr(settings, 'OPENAI_COMPAT_BASE_URL', '').rstrip('/')
-    model = getattr(settings, 'OPENAI_COMPAT_MODEL', 'gemini-3.5-flash')
-    timeout = getattr(settings, 'CHATBOT_TIMEOUT', 6)
-    if not api_key or not base_url:
+    configured_url = getattr(settings, 'OPENAI_COMPAT_BASE_URL', '').rstrip('/')
+    if configured_url.endswith('/chat/completions'):
+        endpoint = configured_url
+    else:
+        endpoint = configured_url + '/chat/completions'
+    model = getattr(settings, 'OPENAI_COMPAT_MODEL', 'gemini-3.8-flash')
+    timeout_val = timeout if timeout is not None else getattr(settings, 'CHATBOT_TIMEOUT', 60)
+    if not api_key or not endpoint:
         return ''
     payload = {
         'model': model,
@@ -858,21 +1257,76 @@ def openai_compatible_chat(system_prompt, user_prompt):
             {'role': 'system', 'content': system_prompt},
             {'role': 'user', 'content': user_prompt},
         ],
-        'temperature': 0.35,
-        'max_tokens': 220,
+        'temperature': 0.2,
     }
+    if max_output_tokens is not None:
+        payload['max_tokens'] = max_output_tokens
+    else:
+        payload['max_tokens'] = 1200
+        
+    payload_bytes = json.dumps(payload).encode('utf-8')
+    if debug:
+        print('===== GEMINI REQUEST DEBUG =====')
+        print('Model:', model)
+        print('Messages:', len(payload.get('messages', [])))
+        print('Prompt characters:', len(system_prompt) + len(user_prompt))
+        print('Payload bytes:', len(payload_bytes))
+        print('Endpoint:', endpoint)
+        print('================================')
+
     req = request.Request(
-        base_url + '/chat/completions',
-        data=json.dumps(payload).encode('utf-8'),
-        headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {api_key}'},
+        endpoint,
+        data=payload_bytes,
+        headers={
+            'Content-Type': 'application/json',
+            'Authorization': f'Bearer {api_key}',
+            'Accept': 'application/json',
+            'User-Agent': 'MindLift/1.0'
+        },
         method='POST',
     )
     try:
-        with request.urlopen(req, timeout=timeout) as response:
+        # Temporary compatibility for providers using a self-signed certificate.
+        # Replace with normal SSL verification when the provider uses a trusted certificate.
+        ssl_context = ssl._create_unverified_context()
+        with request.urlopen(req, timeout=timeout_val, context=ssl_context) as response:
             data = json.loads(response.read().decode('utf-8'))
-        return compact_response(data.get('choices', [{}])[0].get('message', {}).get('content', ''))
+
+        if debug:
+            print('===== GEMINI FULL RESPONSE DEBUG =====')
+            try:
+                print(json.dumps(data, indent=2)[:4000])
+            except Exception:
+                print(data)
+            print('======================================')
+
+        choices = data.get('choices', [])
+        if debug and choices:
+            print('Finish reason:', choices[0].get('finish_reason'))
+            print('Usage:', data.get('usage'))
+
+        content = data.get('choices', [{}])[0].get('message', {}).get('content', '')
+        finish_reason = choices[0].get('finish_reason') if choices else None
+        content = clean_incomplete_response(content, finish_reason)
+        if debug:
+            print('===== GEMINI RESPONSE DEBUG =====')
+            print('Response characters:', len(content))
+            print('Response content:', content)
+            print('=================================')
+        if compact:
+            return compact_response(content)
+        return content.strip()
+    except urllib.error.HTTPError as exc:
+        if raise_errors:
+            error_body = exc.read().decode('utf-8') if exc.fp else ''
+            print(f"HTTPError: {exc.code} - {exc.reason}\nBody: {error_body}")
+            raise
+        logger.warning('Gemini AI service unavailable; using local fallback: %s', exc)
+        return ''
     except Exception as exc:
-        logger.warning('OpenAI-compatible chatbot unavailable; using local fallback: %s', exc)
+        if raise_errors:
+            raise
+        logger.warning('Gemini AI service unavailable; using local fallback: %s', exc)
         return ''
 
 
@@ -886,9 +1340,29 @@ def compact_response(text):
     text = re.sub(r'\s+', ' ', text).strip()
     text = re.sub(r'^[,;:.!?\-]+\s*', '', text)
     text = re.sub(r'(?i)(api key|gemini_api_key|secret_key)\s*[:=]\s*\S+', '[hidden]', text)
+    
+    # We should NOT indiscriminately discard trailing unpunctuated sentences here.
+    # clean_incomplete_response already removed high-confidence dangling fragments.
+    # What's left is assumed to be valid text.
+
     sentences = re.split(r'(?<=[.!?।])\s+', text)
     compact = ' '.join(sentence for sentence in sentences[:6] if sentence).strip()
-    return compact[:900].strip()
+    
+    max_chars = getattr(settings, 'CHATBOT_MAX_MESSAGE_LENGTH', 900)
+    if len(compact) <= max_chars:
+        return compact
+    
+    # If longer than limit, find the last complete sentence within limit
+    truncated = compact[:max_chars]
+    match = re.search(r'(.*[.!?।])', truncated, flags=re.DOTALL)
+    if match:
+        return match.group(1).strip()
+    
+    # If no sentence boundary in the truncated part, cut at word boundary
+    word_boundary_truncated = re.sub(r'\s+\S*$', '...', truncated)
+    if not word_boundary_truncated.endswith('...'):
+        word_boundary_truncated += '...'
+    return word_boundary_truncated.strip()
 
 
 def sanitize_message(message):
@@ -943,14 +1417,13 @@ def update_session_title(chat_session, message, language):
     if chat_session.title:
         return
     title = message[:80].strip()
-    chat_session.title = title or ('নতুন চ্যাট' if language == 'bn' else 'New chat')
+    chat_session.title = title or 'New chat'
     chat_session.save(update_fields=['title', 'language', 'last_activity_at'])
 
 
 def get_recent_history(chat_session, limit=MAX_HISTORY_MESSAGES):
     messages = list(chat_session.messages.order_by('-created_at')[:limit])
     return list(reversed(messages))
-
 
 def is_duplicate_recent_user_message(chat_session, message, seconds=10):
     recent = chat_session.messages.filter(role='user').order_by('-created_at').first()
@@ -959,7 +1432,6 @@ def is_duplicate_recent_user_message(chat_session, message, seconds=10):
     age = (time_now() - recent.created_at).total_seconds()
     return age <= seconds
 
-
 def trim_chat_session_messages(chat_session, max_messages=MAX_STORED_MESSAGES):
     extra_ids = list(
         chat_session.messages.order_by('-created_at').values_list('id', flat=True)[max_messages:]
@@ -967,44 +1439,28 @@ def trim_chat_session_messages(chat_session, max_messages=MAX_STORED_MESSAGES):
     if extra_ids:
         ChatMessage.objects.filter(id__in=extra_ids).delete()
 
-
 def time_now():
     from django.utils import timezone
-
     return timezone.now()
-
 
 def format_history(messages):
     if not messages:
         return "No previous messages."
     lines = []
-    user_messages = [message for message in messages if message.role == 'user'][-MAX_USER_HISTORY_MESSAGES:]
-    for message in user_messages:
+    # Include both user and assistant messages for conversational context
+    recent_messages = messages[-MAX_USER_HISTORY_MESSAGES:]
+    for message in recent_messages:
         content = re.sub(r'\s+', ' ', message.content).strip()
-        lines.append(f"user: {content[:450]}")
+        role = 'assistant' if message.role == 'assistant' else 'user'
+        lines.append(f"{role}: {content[:450]}")
     return '\n'.join(lines)
 
 
 def detect_language(text):
-    bangla_chars = len(re.findall(r'[\u0980-\u09FF]', text or ''))
-    if bangla_chars >= 2:
-        return 'bn'
-    lowered = (text or '').lower()
-    banglish_terms = {
-        'ami', 'amar', 'korte', 'hobe', 'ki', 'keno', 'valo', 'bhalo',
-        'mon', 'kharap', 'ghum', 'lagche', 'hocche', 'ache', 'nai',
-    }
-    if len(set(re.findall(r'[a-z]+', lowered)) & banglish_terms) >= 2:
-        return 'banglish'
     return 'en'
 
 
 def translate_static(text, language):
-    if language == 'bn':
-        translations = {
-            "I'm here with you. What would you like to talk about?": "আমি আপনার সাথে আছি। আপনি কী নিয়ে কথা বলতে চান?",
-        }
-        return translations.get(text, text)
     return text
 
 
@@ -1016,7 +1472,7 @@ def extract_symptoms_from_history(history_or_text):
     lowered = text.lower()
     symptoms = set()
     for symptom, config in SYMPTOM_KEYWORDS.items():
-        if any(term in lowered for term in config['en']) or any(term in text for term in config['bn']):
+        if any(term in lowered for term in config['en']):
             symptoms.add(symptom)
     return sorted(symptoms)
 
@@ -1064,6 +1520,27 @@ def recommend_doctors_for_symptoms(symptoms, crisis=False, limit=3):
             scored.append((score, doctor, sorted(set(matched_terms))))
 
     scored.sort(key=lambda item: item[0], reverse=True)
+
+    # RAG retrieval debug logging for presentation/testing
+    retrieved_chunks = [
+        {
+            'score': round(score, 4),
+            'doctor_name': doctor.name or doctor.user.get_full_name() or doctor.user.username,
+            'matched_terms': matched_terms,
+        }
+        for score, doctor, matched_terms in scored[:limit]
+    ]
+
+    print("===== RAG RETRIEVAL DEBUG =====")
+    print("Retrieved chunks:", len(retrieved_chunks))
+    for index, item in enumerate(retrieved_chunks, 1):
+        print(f"Chunk {index}:")
+        print("Doctor:", item['doctor_name'])
+        print("Score:", item['score'])
+        print("Matched terms:", item['matched_terms'])
+        print("------------------------------")
+    print("================================")
+
     return [
         {
             'id': doctor.pk,
@@ -1118,14 +1595,30 @@ def get_chat_history(session_id, user=None, limit=50):
 
 
 def detect_emergency_payload(message):
-    language = detect_language(message)
-    is_crisis = is_crisis_query(message)
+    normalized_message = normalize_chatbot_terms(message)
+    language = detect_language(normalized_message)
+    is_crisis = is_crisis_query(normalized_message)
+    medical_breathing = is_medical_breathing_red_flag(normalized_message)
+    generic_medical = is_generic_medical_emergency(normalized_message)
+    is_medical = medical_breathing or generic_medical
+    is_emergency = is_crisis or is_medical
+    
+    if is_crisis and is_medical:
+        medical_resp = medical_breathing_response(language) if medical_breathing else generic_medical_response(language)
+        response = f"{crisis_response(language)} {medical_resp}"
+    elif is_medical:
+        response = medical_breathing_response(language) if medical_breathing else generic_medical_response(language)
+    elif is_crisis:
+        response = crisis_response(language)
+    else:
+        response = translate_static("I'm here with you. What would you like to talk about?", language)
+        
     return {
-        'is_emergency': is_crisis,
-        'risk_level': 'critical' if is_crisis else 'low',
+        'is_emergency': is_emergency,
+        'risk_level': 'critical' if is_emergency else 'low',
         'language': language,
-        'detected_terms': detect_crisis_terms(message) if is_crisis else [],
-        'message': crisis_response(language) if is_crisis else translate_static("I'm here with you. What would you like to talk about?", language),
+        'detected_terms': detect_crisis_terms(normalized_message) if is_emergency else [],
+        'message': response,
     }
 
 
@@ -1222,13 +1715,13 @@ def collect_platform_documents():
         {
             'source_type': 'platform_static',
             'source_id': 'consultation_room',
-            'title': 'Video Consultation Room',
+            'title': 'Online Consultation Room',
             'url': '/patient/appointments/',
             'content': (
                 "Video consultations use a Jitsi room inside a normal Django page. "
                 "The room uses AJAX polling for live status, opens 10 minutes before the scheduled time, allows patients to wait until the doctor joins or starts, and limits rejoining to 3 attempts per participant. "
                 "If the doctor leaves after the session starts and does not return within 3 minutes, the consultation can be completed automatically. "
-                "If nobody joins, the room remains available for 30 minutes from the scheduled start time."
+                "If nobody joins, the room remains available for 60 minutes from the scheduled start time."
             ),
         },
         {
@@ -1247,8 +1740,8 @@ def collect_platform_documents():
             'title': 'Core Assessment and Doctor Recommendations',
             'url': '/patient/assessment/',
             'content': (
-                "The core mental health assessment has seven permanent Likert-scale questions for depression, anxiety, sleep, energy, and self-esteem. "
-                "Dynamic follow-up questions remain in the recommendation engine. "
+                "The main MindLift mental health assessment has 10 required Likert-scale questions that help evaluate the patient's current mental wellness needs and support severity analysis and doctor recommendations. "
+                "Dynamic follow-up questions remain separate from the main 10-question scoring flow. "
                 "Doctor recommendations use assessment signals, condition focus, specialties, availability, and doctor profile matching."
             ),
         },
@@ -1279,8 +1772,9 @@ def collect_platform_documents():
             'title': 'Accounts, Login, and Dashboards',
             'url': '/login/',
             'content': (
-                "Users can register and log in as patients, doctors, or admins. "
-                "After login, the platform redirects each user to the correct role-based dashboard. "
+                "The public Register page creates Patient accounts. "
+                "Doctor and Administrator accounts are created by an Admin through the Admin interface. "
+                "After login, each user is directed to the appropriate role-based dashboard. "
                 "Google OAuth can be configured by environment variables, and support/admin can help with account access issues."
             ),
         },

@@ -16,6 +16,7 @@ urlpatterns = [
     path('admin/assessment-questions/', admin_views.assessment_questions_manage, name='assessment_questions_manage'),
     path('admin/assessment-questions/add/', admin_views.assessment_question_add, name='assessment_question_add'),
     path('admin/assessment-questions/<int:question_id>/edit/', admin_views.assessment_question_edit, name='assessment_question_edit'),
+    path('admin/assessment-questions/<int:question_id>/toggle-status/', admin_views.assessment_question_toggle_status, name='assessment_question_toggle_status'),
     path('admin/assessment-questions/<int:question_id>/delete/', admin_views.assessment_question_delete, name='assessment_question_delete'),
     path('admin/financial/', admin_views.admin_payments, name='admin_payments'),
     # Django admin URLs

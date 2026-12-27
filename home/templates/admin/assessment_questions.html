@@ -12,6 +12,8 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 {% endblock %}
 
+{% block content_title %}{% endblock %}
+
 {% block content %}
 <div class="assessment-question-page">
     <section class="assessment-question-shell">
@@ -21,55 +23,19 @@
                 <p class="page-description">Manage general screening questions, reference follow-up questions, option scores, and ordering.</p>
             </div>
             <div class="question-actions">
-                <a href="{% url 'assessments_detail' %}" class="btn-soft btn-primary">
+                <a href="{% url 'assessments_detail' %}" class="aq-header-btn aq-header-btn-outline">
                     <i class="fas fa-chart-line"></i> Assessments
                 </a>
-                <a href="{% url 'assessment_question_add' %}" class="btn-primary">
+                <a href="{% url 'assessment_question_add' %}" class="aq-header-btn aq-header-btn-primary">
                     <i class="fas fa-plus"></i> Add Question
                 </a>
             </div>
         </header>
 
         <div class="assessment-question-toolbar">
-            <div class="search-wrapper">
-                <i class="fas fa-search search-icon"></i>
-                <input type="text" class="search-input" id="questionSearch" placeholder="Search questions, category, group, trigger, or score..." autocomplete="off">
-            </div>
             <div class="question-badges">
                 <span class="question-badge"><i class="fas fa-circle-question"></i> {{ total_questions|default:"0" }} total</span>
-                <span class="question-badge badge-general">General {{ general_count|default:"0" }}</span>
-                <span class="question-badge badge-dynamic">Dynamic {{ dynamic_count|default:"0" }}</span>
-                <span class="question-badge badge-active">Active {{ active_count|default:"0" }}</span>
-                <span class="question-badge {% if missing_bangla_count %}badge-inactive{% else %}badge-active{% endif %}">Bangla missing {{ missing_bangla_count|default:"0" }}</span>
             </div>
-        </div>
-
-        <div class="assessment-filter-bar">
-            <nav class="filter-tabs" aria-label="Question group filters">
-                <a class="{% if current_group == 'all' %}is-active{% endif %}" href="?group=all&status={{ current_status }}&category={{ current_category }}">All</a>
-                <a class="{% if current_group == 'general' %}is-active{% endif %}" href="?group=general&status={{ current_status }}&category={{ current_category }}">General Questions</a>
-                <a class="{% if current_group == 'dynamic' %}is-active{% endif %}" href="?group=dynamic&status={{ current_status }}&category={{ current_category }}">Dynamic Questions</a>
-            </nav>
-            <form method="get" class="filter-form">
-                <input type="hidden" name="group" value="{{ current_group }}">
-                <label>
-                    <span>Status</span>
-                    <select name="status" class="form-control" onchange="this.form.submit()">
-                        <option value="all" {% if current_status == 'all' %}selected{% endif %}>All</option>
-                        <option value="active" {% if current_status == 'active' %}selected{% endif %}>Active</option>
-                        <option value="inactive" {% if current_status == 'inactive' %}selected{% endif %}>Inactive</option>
-                    </select>
-                </label>
-                <label>
-                    <span>Category</span>
-                    <select name="category" class="form-control" onchange="this.form.submit()">
-                        <option value="all" {% if current_category == 'all' %}selected{% endif %}>All categories</option>
-                        {% for value, label in category_choices %}
-                            <option value="{{ value }}" {% if current_category == value %}selected{% endif %}>{{ label }}</option>
-                        {% endfor %}
-                    </select>
-                </label>
-            </form>
         </div>
 
         <div class="dynamic-section-summary">
@@ -85,14 +51,11 @@
                 <thead>
                     <tr>
                         <th>Question</th>
-                        <th>Bangla</th>
-                        <th>Group</th>
                         <th>Category / track</th>
                         <th>Trigger info</th>
                         <th>Order</th>
                         <th>Options</th>
                         <th>Weight</th>
-                        <th>Status</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
@@ -101,22 +64,7 @@
                     <tr>
                         <td>
                             <strong>{{ question.question_text|truncatechars:95 }}</strong>
-                            <div class="text-muted">Type: {{ question.get_question_type_display }}{% if question.reverse_scoring %} | Reverse scoring{% endif %}</div>
-                        </td>
-                        <td>
-                            {% if question.question_text_bn %}
-                                <span class="question-badge badge-active"><i class="fas fa-check"></i> Translated</span>
-                                <div class="text-muted">{{ question.question_text_bn|truncatechars:70 }}</div>
-                            {% else %}
-                                <span class="question-badge badge-inactive"><i class="fas fa-language"></i> Missing</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if question.track_number <= 7 %}
-                                <span class="question-badge badge-general"><i class="fas fa-list-ol"></i> General</span>
-                            {% else %}
-                                <span class="question-badge badge-dynamic"><i class="fas fa-route"></i> Dynamic</span>
-                            {% endif %}
+                            <div class="text-muted">Type: {{ question.get_question_type_display }}</div>
                         </td>
                         <td>
                             <strong>{{ question.category }}</strong>
@@ -124,9 +72,9 @@
                         </td>
                         <td>
                             {% if question.track_number <= 7 %}
-                                <span class="text-muted">Appears in first 7 screening questions.</span>
+                                <span class="text-muted">Appears in first 10 screening questions.</span>
                             {% else %}
-                                <span class="text-muted">Order 8+ follow-up/reference item. Existing module triggers are code-driven.</span>
+                                <span class="text-muted">Order 11+ follow-up/reference item. Existing module triggers are code-driven.</span>
                             {% endif %}
                         </td>
                         <td>{{ question.track_number }}</td>
@@ -134,7 +82,7 @@
                             <span class="option-count">{{ question.option_choices|length }}</span>
                             {% if question.option_choices %}
                                 <div class="option-score-preview">
-                                    {% for option in question.option_choices|slice:":3" %}
+                                    {% for option in question.option_choices %}
                                         <span>{% if option.option_text %}{{ option.option_text }}{% else %}{{ option.text }}{% endif %}={{ option.score }}</span>
                                     {% endfor %}
                                 </div>
@@ -142,25 +90,20 @@
                         </td>
                         <td>{{ question.weight_value }}</td>
                         <td>
-                            {% if question.is_active %}
-                                <span class="question-badge badge-active"><i class="fas fa-check"></i> Active</span>
-                            {% else %}
-                                <span class="question-badge badge-inactive"><i class="fas fa-pause"></i> Inactive</span>
-                            {% endif %}
-                        </td>
-                        <td>
                             <div class="question-actions">
-                                <a href="{% url 'assessment_question_edit' question.id %}" class="btn-soft btn-primary"><i class="fas fa-pen"></i> Edit</a>
+                                <a href="{% url 'assessment_question_edit' question.id %}" class="aq-action-btn aq-action-edit"><i class="fas fa-pen"></i> Edit</a>
+                                {% if question.track_number > 10 %}
                                 <form method="post" action="{% url 'assessment_question_delete' question.id %}" onsubmit="return confirm('Delete this assessment question?');">
                                     {% csrf_token %}
-                                    <button type="submit" class="btn-soft btn-danger-soft"><i class="fas fa-trash"></i> Delete</button>
+                                    <button type="submit" class="aq-action-btn aq-action-delete"><i class="fas fa-trash"></i> Delete</button>
                                 </form>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="10" class="no-data">
+                        <td colspan="7" class="no-data">
                             <div class="no-data-content">
                                 <i class="fas fa-clipboard-question"></i>
                                 <p>No assessment questions found.</p>
@@ -175,15 +118,5 @@
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    const input = document.getElementById('questionSearch');
-    if (!input) return;
-    input.addEventListener('input', function (event) {
-        const term = event.target.value.toLowerCase().trim();
-        document.querySelectorAll('.assessment-question-table tbody tr').forEach(row => {
-            row.style.display = row.textContent.toLowerCase().includes(term) ? '' : 'none';
-        });
-    });
-});
 </script>
 {% endblock %}

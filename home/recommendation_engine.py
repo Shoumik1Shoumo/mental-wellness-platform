@@ -6,11 +6,11 @@ HIGH_THRESHOLD = 0.67
 MODERATE_THRESHOLD = 0.34
 
 CORE_TRACKS = OrderedDict([
-    ('Depression', {'question_indexes': [0, 1, 6], 'weight': 3}),
-    ('Anxiety', {'question_indexes': [2, 3], 'weight': 2}),
-    ('Sleep', {'question_indexes': [4], 'weight': 2}),
-    ('Energy', {'question_indexes': [5], 'weight': 1}),
-    ('Self-esteem', {'question_indexes': [6], 'weight': 3}),
+    ('Depression', {'question_indexes': [0, 1], 'weight': 3}),
+    ('Anxiety', {'question_indexes': [4, 5, 6], 'weight': 2}),
+    ('Sleep', {'question_indexes': [7], 'weight': 2}),
+    ('Energy', {'question_indexes': [2, 8], 'weight': 1}),
+    ('Self-esteem', {'question_indexes': [3, 9], 'weight': 3}),
 ])
 
 DYNAMIC_QUESTION_GROUPS = OrderedDict([
@@ -143,8 +143,8 @@ def normalize_answer(value):
 
 
 def calculate_core_scores(core_answers):
-    answers = [normalize_answer(answer) for answer in core_answers[:7]]
-    while len(answers) < 7:
+    answers = [normalize_answer(answer) for answer in core_answers[:10]]
+    while len(answers) < 10:
         answers.append(0)
 
     scores = OrderedDict()
@@ -160,10 +160,23 @@ def calculate_core_scores(core_answers):
 
 
 def severity_from_score(score):
-    if score >= HIGH_THRESHOLD:
+    """Return the same severity scale used by the assessment result page.
+
+    Overall assessment score:
+    0-24   -> Low
+    25-49  -> Mild
+    50-74  -> Moderate
+    75-100 -> High
+
+    This function receives a normalized value (0-1), so the
+    thresholds are converted accordingly.
+    """
+    if score >= 0.75:
         return 'High'
-    if score >= MODERATE_THRESHOLD:
+    if score >= 0.50:
         return 'Moderate'
+    if score >= 0.25:
+        return 'Mild'
     return 'Low'
 
 
@@ -435,11 +448,76 @@ def score_doctor(doctor, profile):
 
 
 def recommend_doctors(doctors, profile, limit=5):
-    scored_doctors = [
-        scored
-        for scored in (score_doctor(doctor, profile) for doctor in doctors)
-        if scored['score_breakdown']['specialty_match'] > 0
-        or scored['score_breakdown']['primary_focus_match'] > 0
-    ]
-    scored_doctors.sort(key=lambda item: item['total_score'], reverse=True)
-    return scored_doctors[:limit]
+    severity = profile.get('severity_level') or profile.get('severity') or 'Low'
+
+    # Assign base severity scores. 
+    # High severity means we need very experienced / specific doctors.
+    severity_boost_map = {
+        'High': 20,
+        'Moderate': 15,
+        'Mild': 10,
+        'Low': 5,
+    }
+    base_severity_boost = severity_boost_map.get(severity, 5)
+
+    recommendations = []
+
+    for doctor in doctors:
+        if not getattr(doctor, 'is_available', True):
+            continue
+        
+        result = score_doctor(doctor, profile)
+        
+        # Add severity score to total
+        # The logic here can be expanded to check if a doctor is fit for high severity
+        # (e.g. Psychiatrist vs Counselor)
+        # For now, we apply a base boost, but further refine it based on doctor specialty
+        specialty = getattr(doctor, 'specialty', '')
+        if isinstance(specialty, list):
+            specialty_str = ' '.join(specialty).lower()
+        else:
+            specialty_str = str(specialty).lower()
+        
+        severity_specialty_bonus = 0
+        if severity == 'High':
+            if 'psychiatrist' in specialty_str or 'clinical psychologist' in specialty_str or 'crisis' in specialty_str:
+                severity_specialty_bonus = 20
+        elif severity == 'Moderate':
+            if 'psychiatrist' in specialty_str or 'clinical psychologist' in specialty_str or 'therapist' in specialty_str:
+                severity_specialty_bonus = 15
+        elif severity == 'Mild':
+             if 'therapist' in specialty_str or 'counselor' in specialty_str:
+                 severity_specialty_bonus = 15
+        elif severity == 'Low':
+            if 'counselor' in specialty_str or 'therapist' in specialty_str:
+                severity_specialty_bonus = 20
+                
+        # Normalize total score appropriately considering the possible boosts
+        max_possible_base_score = 40 + 30 + 20 + 10 + 10 # = 110 max base score possible theoretically
+        # Normalize the base score first
+        base_normalized = min(result['total_score'], 100)
+        
+        # Apply severity impact (we treat the total match as a weighted combination)
+        # We can add severity-specific bonuses
+        final_score = base_normalized + severity_specialty_bonus
+        
+        # Cap at 100%
+        final_score = min(final_score, 100)
+        
+        # Slight penalty for zero-match in specialty & focus (to weed out totally irrelevant docs)
+        if result['score_breakdown']['specialty_match'] == 0 and result['score_breakdown']['primary_focus_match'] == 0:
+             final_score = int(final_score * 0.5)
+
+        result['total_score'] = final_score
+        result['match_percentage'] = final_score
+        
+        # Format the reasons better based on severity
+        if severity_specialty_bonus > 10:
+             result['match_reason'] += f" Highly suitable for {severity.lower()} severity conditions."
+             
+        recommendations.append(result)
+
+    # Sort doctors dynamically by percentage
+    recommendations.sort(key=lambda item: item['match_percentage'], reverse=True)
+    
+    return recommendations[:limit]

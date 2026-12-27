@@ -55,11 +55,18 @@
         {% endif %}
 
         <div class="checkout-progress" aria-label="Checkout progress">
-            <div class="checkout-step active"><span class="step-dot">1</span><span>Schedule</span></div>
-            <div class="checkout-step active"><span class="step-dot">2</span><span>Method</span></div>
-            <div class="checkout-step active"><span class="step-dot">3</span><span>Details</span></div>
-            <div class="checkout-step active"><span class="step-dot">4</span><span>OTP</span></div>
-            <div class="checkout-step active"><span class="step-dot">5</span><span>Success</span></div>
+            <div class="checkout-step completed">
+                <span class="step-dot"><i class="fas fa-check"></i></span>
+                <span>Booking Details</span>
+            </div>
+            <div class="checkout-step completed">
+                <span class="step-dot"><i class="fas fa-check"></i></span>
+                <span>OTP Verification</span>
+            </div>
+            <div class="checkout-step active">
+                <span class="step-dot">3</span>
+                <span>Confirmed</span>
+            </div>
         </div>
 
         <section class="booking-success-panel">
@@ -121,52 +128,14 @@
                 <a href="{% url 'patient_appointments' %}" class="btn-base btn-primary">
                     <i class="fas fa-calendar-check"></i> View My Appointments
                 </a>
-                <button type="button"
-                        class="btn-base btn-outline"
-                        id="downloadReceipt"
-                        data-appointment-id="{{ appointment.id }}"
-                        data-doctor="Dr. {{ doctor.user.get_full_name|default:doctor.user.username }}"
-                        data-date="{{ appointment.appointment_date|date:'F d, Y' }}"
-                        data-time="{{ appointment.appointment_date|date:'h:i A' }}"
-                        data-amount="BDT {{ appointment.consultation_fee }}"
-                        data-method="{{ payment_method_label }}"
-                        data-status="{{ payment.get_status_display }}"
-                        data-transaction="{% if payment.transaction_id %}{{ payment.transaction_id }}{% else %}PAY-{{ payment.id }}{% endif %}"
-                        data-meeting-link="{{ appointment.meeting_link }}">
+                <a href="{% url 'download_payment_receipt' payment.id %}" class="btn-base btn-outline">
                     <i class="fas fa-download"></i> Download Receipt
-                </button>
+                </a>
                 <a href="{% url 'doctors_list' %}" class="btn-base btn-outline">
                     <i class="fas fa-user-md"></i> Browse Doctors
                 </a>
             </div>
         </section>
     </main>
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const receiptButton = document.getElementById('downloadReceipt');
-            if (!receiptButton) return;
-            receiptButton.addEventListener('click', function() {
-                const lines = [
-                    'MindLift Receipt',
-                    `Appointment ID: ${receiptButton.dataset.appointmentId}`,
-                    `Doctor: ${receiptButton.dataset.doctor}`,
-                    `Date: ${receiptButton.dataset.date}`,
-                    `Time: ${receiptButton.dataset.time}`,
-                    `Amount: ${receiptButton.dataset.amount}`,
-                    `Payment Method: ${receiptButton.dataset.method}`,
-                    `Payment Status: ${receiptButton.dataset.status}`,
-                    `Transaction ID: ${receiptButton.dataset.transaction}`,
-                    `Meeting Link: ${receiptButton.dataset.meetingLink}`
-                ];
-                const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
-                const url = window.URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = `appointment-${receiptButton.dataset.appointmentId}-receipt.txt`;
-                link.click();
-                window.URL.revokeObjectURL(url);
-            });
-        });
-    </script>
 </body>
 </html>

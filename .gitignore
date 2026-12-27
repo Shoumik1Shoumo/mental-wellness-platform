@@ -1,160 +1,54 @@
-# Byte-compiled / optimized / DLL files
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
-
-# C extensions
 *.so
 
-# Distribution / packaging
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-pip-wheel-metadata/
-share/python-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
 
-# PyInstaller
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.py,cover
-.hypothesis/
-.pytest_cache/
-
-# Translations
-*.mo
-*.pot
-
-# Django stuff:
-*.log
-local_settings.py
-db.sqlite3
-db.sqlite3-journal
-staticfiles/
-media/uploads/
-media/private/
-media/generated/
-media/tmp/
-media/temp/
-media/cache/
-media/prescriptions/tmp/
-*.sqlite3
-*.sqlite3-journal
-logs/
-
-# Flask stuff:
-instance/
-.webassets-cache
-
-# Scrapy stuff:
-.scrapy
-
-# Sphinx documentation
-docs/_build/
-
-# PyBuilder
-target/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# IPython
-profile_default/
-ipython_config.py
-
-# pyenv
-.python-version
-
-# pipenv
-Pipfile.lock
-
-# PEP 582
-__pypackages__/
-
-# Celery stuff
-celerybeat-schedule
-celerybeat.pid
-
-# SageMath parsed files
-*.sage.py
-
-# Environments
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
-.venv
-env/
-venv/
-ENV/
-env.bak/
-venv.bak/
 
-# Spyder project settings
-.spyderproject
-.spyproject
+# Django / local data
+*.log
+db.sqlite3*
+*.sqlite3
+*.sqlite3-journal
+media/
+staticfiles/
 
-# Rope project settings
-.ropeproject
-
-# mkdocs documentation
-/site
-
-# mypy
+# Tests and tooling
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
 .mypy_cache/
-.dmypy.json
-dmypy.json
+.tox/
+.nox/
+.hypothesis/
+.cache/
 
-# Pyre type checker
-.pyre/
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
-# OS
-.DS_Store
-Thumbs.db
-.git/
-
-# Project-specific
-*_broken.html
-*_backup.html
-*_backup.*
+# Build outputs / backups
+build/
+dist/
 *.bak
 *.backup
-backup/
-backups/
-all/
-PROJECT_*.md
-*Details.txt
+*_backup.*
+output.html
+
+# IDE / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Git
+.git/

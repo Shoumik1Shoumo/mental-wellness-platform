@@ -315,12 +315,14 @@ fieldset.module {
 }
 
 .dashboard #content {
-    max-width: 1280px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
 }
 
 .dashboard #content-main {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    display: flex;
+    flex-direction: column;
     gap: 20px;
 }
 
@@ -358,6 +360,9 @@ fieldset.module {
     border-radius: 8px;
     background: #ffffff;
     box-shadow: var(--admin-shadow-sm);
+    width: 100%;
+    margin-top: 22px;
+    margin-right: 0;
 }
 
 #content-related .module {
@@ -856,29 +861,7 @@ body.admin-add-user #content h1::after,
 body.admin-add-doctor #content h1::after,
 body.model-appointment.change-form #content h1::after,
 body.model-doctor.change-list #content h1::after {
-    display: block;
-    max-width: 760px;
-    margin-top: 8px;
-    color: #7f8c8d;
-    font-size: 0.92rem;
-    font-weight: 500;
-    line-height: 1.5;
-}
-
-body.admin-add-user #content h1::after {
-    content: "Create secure patient, doctor, or admin accounts with the same clean structure used across the care platform.";
-}
-
-body.admin-add-doctor #content h1::after {
-    content: "Add a doctor profile with synchronized specializations and primary focus areas from the shared recommendation dataset.";
-}
-
-body.model-appointment.change-form #content h1::after {
-    content: "Schedule and manage appointment records with accurate doctor, patient, status, and payment context.";
-}
-
-body.model-doctor.change-list #content h1::after {
-    content: "Review doctor profiles, availability, specializations, and primary focus coverage in one operational view.";
+    display: none;
 }
 
 @media (max-width: 1180px) {

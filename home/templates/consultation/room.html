@@ -5,6 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Consultation Room - {{ patient_display_name }} & Dr. {{ doctor_display_name }}</title>
+    <!-- Embedded JSON Data for JS -->
+    {{ active_consultation_tasks|json_script:"activeConsultationTasksData" }}
     <link rel="stylesheet" href="{% static 'css/main.css' %}">
     <link rel="stylesheet" href="{% static 'css/consultation-room.css' %}">
     <link rel="stylesheet" href="{% static 'css/consultation-prescription.css' %}">
@@ -14,6 +16,25 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/responsive-compact.css' %}">
+    <style>
+      .button-loader {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid white;
+          border-radius: 50%;
+          border-top-color: transparent;
+          animation: button-loader-spin 0.8s linear infinite;
+          margin-right: 8px;
+          vertical-align: middle;
+      }
+      .btn, .btn-base, .btn-primary, .action-btn, button {
+          text-decoration: none !important;
+      }
+      @keyframes button-loader-spin {
+          to { transform: rotate(360deg); }
+      }
+    </style>
 </head>
 <body>
     <!-- Consultation Room - Image Design Match -->
@@ -58,8 +79,7 @@
                 <div class="waiting-room-card">
                     <div class="waiting-room-icon"><i class="fas fa-rotate-right"></i></div>
                     <h1>You left the meeting.</h1>
-                    <p id="rejoinMessage">You can rejoin the consultation if you still have attempts remaining.</p>
-                    <div class="waiting-room-status">Remaining rejoin attempts: <span id="remainingAttempts">{{ remaining_join_attempts }}</span></div>
+                    <p id="rejoinMessage">You can rejoin the active consultation.</p>
                     <button id="rejoinConsultationBtn" class="btn-base btn-primary start-consultation-btn" type="button">
                         <i class="fas fa-video"></i>
                         Rejoin Consultation
@@ -71,7 +91,7 @@
                 <div class="waiting-room-card">
                     <div class="waiting-room-icon"><i class="fas fa-clock"></i></div>
                     <h1>Consultation Window Expired</h1>
-                    <p>This consultation was available for 30 minutes from the scheduled start time.</p>
+                    <p>This consultation was available for 60 minutes from the scheduled start time.</p>
                 </div>
             </div>
 
@@ -128,9 +148,6 @@
                             <i class="fas fa-check"></i>
                         </button>
                         {% endif %}
-                        <button id="chatToggle" class="control-btn" title="Chat">
-                            <i class="fas fa-comment"></i>
-                        </button>
                         <button id="participantsToggle" class="control-btn" title="Participants">
                             <i class="fas fa-users"></i>
                         </button>
@@ -143,31 +160,7 @@
             </div>
         </div>
 
-        <!-- Chat Area -->
-        <div class="chat-container" id="chatPanel" style="display: none;">
-            <div class="chat-header">
-                <h3>Chat</h3>
-                <button id="closeChat" class="chat-close-btn">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-            <div class="chat-messages" id="chatMessages">
-                <div class="system-message">
-                    <strong>System:</strong> Welcome to consultation room
-                </div>
-                {% if realtime_notice %}
-                <div class="system-message">
-                    <strong>System:</strong> {{ realtime_notice }}
-                </div>
-                {% endif %}
-            </div>
-            <div class="chat-input-container">
-                <input type="text" id="chatInput" placeholder="Type a message..." maxlength="500">
-                <button id="sendMessage" class="send-btn">
-                    <i class="fas fa-paper-plane"></i>
-                </button>
-            </div>
-        </div>
+        <!-- Chat Area has been removed -->
 
         <!-- Participants Panel -->
         <div class="participants-panel" id="participantsPanel" style="display: none;">
@@ -361,7 +354,7 @@
                             <div class="form-row">
                                 <div class="form-group">
                                     <label>Duration (days)</label>
-                                    <input type="number" id="customTaskDuration" value="7" min="1" max="30">
+                                    <input type="number" id="customTaskDuration" value="7" min="1" max="60">
                                 </div>
                                 <div class="form-group">
                                     <label>Priority</label>
@@ -416,7 +409,6 @@
                 this.isConnected = false;
                 this.hasJoinedMeeting = false;
                 this.isJoining = false;
-                this.remainingAttempts = parseInt('{{ remaining_join_attempts|default:3 }}', 10);
                 this.consultationStarted = {{ consultation_started|yesno:"true,false" }};
                 this.canStartVideo = {{ consultation_access.can_start_video|yesno:"true,false" }};
                 
@@ -453,7 +445,6 @@
                 this.completedScreen = document.getElementById('completedScreen');
                 this.completedMessage = document.getElementById('completedMessage');
                 this.rejoinMessage = document.getElementById('rejoinMessage');
-                this.remainingAttemptsEl = document.getElementById('remainingAttempts');
                 this.doctorDisconnectedOverlay = document.getElementById('doctorDisconnectedOverlay');
                 this.startConsultationBtn = document.getElementById('startConsultationBtn');
                 this.rejoinConsultationBtn = document.getElementById('rejoinConsultationBtn');
@@ -464,21 +455,14 @@
                 this.toggleScreenBtn = document.getElementById('toggleScreen');
                 this.raiseHandBtn = document.getElementById('raiseHand');
                 this.endCallBtn = document.getElementById('endCall');
-                this.chatToggleBtn = document.getElementById('chatToggle');
                 this.participantsToggleBtn = document.getElementById('participantsToggle');
                 this.completeConsultationBtn = document.getElementById('completeConsultationBtn');
                 
                 // Panels
-                this.chatPanel = document.getElementById('chatPanel');
                 this.participantsPanel = document.getElementById('participantsPanel');
                 this.endCallModal = document.getElementById('endCallModal');
                 this.cancelEndCallBtn = document.getElementById('cancelEndCall');
                 this.confirmEndCallBtn = document.getElementById('confirmEndCall');
-                
-                // Chat elements
-                this.chatMessages = document.getElementById('chatMessages');
-                this.chatInput = document.getElementById('chatInput');
-                this.sendMessageBtn = document.getElementById('sendMessage');
                 
                 // Timer
                 this.callTimer = document.getElementById('callTimer');
@@ -550,23 +534,7 @@
                     this.completeConsultationBtn.addEventListener('click', () => this.completeConsultation());
                 }
                 
-                // Chat controls
-                if (this.sendMessageBtn) {
-                    this.sendMessageBtn.addEventListener('click', () => this.sendMessage());
-                    debugLog('Send message button listener added');
-                }
-                if (this.chatInput) {
-                    this.chatInput.addEventListener('keypress', (e) => {
-                        if (e.key === 'Enter') this.sendMessage();
-                    });
-                    debugLog('Chat input listener added');
-                }
-                
                 // Panel toggle buttons
-                if (this.chatToggleBtn) {
-                    this.chatToggleBtn.addEventListener('click', () => this.showChatPanel());
-                    debugLog('Chat toggle button listener added');
-                }
                 if (this.participantsToggleBtn) {
                     this.participantsToggleBtn.addEventListener('click', () => this.showParticipantsPanel());
                     debugLog('Participants toggle button listener added');
@@ -596,13 +564,7 @@
                     debugLog('Confirm end call button listener added');
                 }
                 
-                // Chat and Participants close buttons
-                const closeChatBtn = document.getElementById('closeChat');
-                if (closeChatBtn) {
-                    closeChatBtn.addEventListener('click', () => this.hideChatPanel());
-                    debugLog('Close chat button listener added');
-                }
-                
+                // Participants close buttons
                 const closeParticipantsBtn = document.getElementById('closeParticipants');
                 if (closeParticipantsBtn) {
                     closeParticipantsBtn.addEventListener('click', () => this.hideParticipantsPanel());
@@ -614,11 +576,12 @@
             
             startTimer() {
                 debugLog('Starting timer...');
-                this.startTime = Date.now();
-                
                 if (this.timerInterval) {
                     clearInterval(this.timerInterval);
+                    this.timerInterval = null;
                 }
+                
+                this.startTime = Date.now();
                 
                 this.timerInterval = setInterval(() => {
                     const elapsed = Date.now() - this.startTime;
@@ -737,10 +700,10 @@
             }
 
             showJoinLimitReached(message) {
+                // Keep for legacy errors, but should no longer be hit by normal flow
                 this.disposeJitsi();
-                if (this.rejoinMessage) this.rejoinMessage.textContent = message || 'You have reached the maximum rejoin limit.';
-                if (this.rejoinConsultationBtn) this.rejoinConsultationBtn.style.display = 'none';
-                if (this.remainingAttemptsEl) this.remainingAttemptsEl.textContent = '0';
+                if (this.rejoinMessage) this.rejoinMessage.textContent = message || 'Connection error. Please try again.';
+                if (this.rejoinConsultationBtn) this.rejoinConsultationBtn.style.display = 'inline-flex';
                 if (this.meetingArea) this.meetingArea.style.display = 'none';
                 if (this.rejoinScreen) this.rejoinScreen.style.display = 'flex';
             }
@@ -750,16 +713,15 @@
                 if (this.meetingArea) this.meetingArea.style.display = 'none';
                 if (this.waitingRoom) this.waitingRoom.style.display = 'none';
                 if (this.doctorStartRoom) this.doctorStartRoom.style.display = 'none';
-                if (this.remainingAttemptsEl) this.remainingAttemptsEl.textContent = this.remainingAttempts;
                 if (this.rejoinMessage) {
                     this.rejoinMessage.textContent = message || (
                         this.userRole === 'doctor'
-                            ? 'You can rejoin the consultation if you still have attempts remaining.'
-                            : 'You can rejoin the consultation if you still have attempts remaining.'
+                            ? 'You can rejoin the active consultation.'
+                            : 'You can rejoin the active consultation.'
                     );
                 }
                 if (this.rejoinConsultationBtn) {
-                    this.rejoinConsultationBtn.style.display = this.remainingAttempts > 0 ? 'inline-flex' : 'none';
+                    this.rejoinConsultationBtn.style.display = 'inline-flex';
                 }
                 if (this.rejoinScreen) this.rejoinScreen.style.display = 'flex';
             }
@@ -810,7 +772,7 @@
                 const button = this.startConsultationBtn;
                 if (button) {
                     button.disabled = true;
-                    button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Starting...';
+                    button.innerHTML = '<span class="button-loader"></span> Starting...';
                 }
 
                 try {
@@ -841,28 +803,31 @@
                 }
             }
             
-            async registerJoinAttempt() {
-                const response = await fetch(this.registerJoinUrl, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': this.getCookie('csrftoken')
-                    },
-                    body: JSON.stringify({})
-                });
-                const data = await response.json();
+            async registerJoinAttempt(confirmed = false) {
+                try {
+                    const response = await fetch(this.registerJoinUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': this.getCookie('csrftoken')
+                        },
+                        body: JSON.stringify({ confirmed_join: confirmed })
+                    });
+                    const data = await response.json();
 
-                if (!response.ok || !data.success || !data.allowed) {
-                    if (data.expired) this.showExpiredScreen(data.message);
-                    else if (data.completed) this.showCompletedScreen(data.message);
-                    else this.showJoinLimitReached(data.message);
+                    if (!response.ok || !data.success || !data.allowed) {
+                        if (data.expired) this.showExpiredScreen(data.message);
+                        else if (data.completed) this.showCompletedScreen(data.message);
+                        else this.showJoinLimitReached(data.message);
+                        return false;
+                    }
+
+                    if (data.jitsi_room_name) this.roomId = data.jitsi_room_name;
+                    return true;
+                } catch (error) {
+                    console.error('Consultation join registration failed:', error);
                     return false;
                 }
-
-                this.remainingAttempts = data.remaining_attempts;
-                if (this.remainingAttemptsEl) this.remainingAttemptsEl.textContent = this.remainingAttempts;
-                if (data.jitsi_room_name) this.roomId = data.jitsi_room_name;
-                return true;
             }
 
             async initializeJitsi() {
@@ -878,7 +843,7 @@
                         throw new Error('Jitsi Meet API failed to load');
                     }
 
-                    const canJoin = await this.registerJoinAttempt();
+                    const canJoin = await this.registerJoinAttempt(false);
                     if (!canJoin) {
                         this.isJoining = false;
                         return;
@@ -909,7 +874,6 @@
                         }
                     };
 
-                    this.hasJoinedMeeting = true;
                     if (this.waitingPollInterval) {
                         clearInterval(this.waitingPollInterval);
                         this.waitingPollInterval = null;
@@ -925,11 +889,10 @@
                     this.updateVideoButton();
                     this.updateScreenButton();
 
-                    this.setConnectionStatus(true);
+                    this.setConnectionStatus(false);
                     this.setRemoteUserConnected(false);
-                    this.updateConnectionStatus('Connected');
-                    this.addSystemMessage('You have joined the consultation room. Waiting for the other participant...');
-                    this.startTimer();
+                    this.updateConnectionStatus('Connecting...');
+                    this.addSystemMessage('Initializing Jitsi room...');
 
                     setTimeout(() => {
                         this.updateParticipantStatus();
@@ -948,8 +911,14 @@
             bindJitsiEvents() {
                 if (!this.jitsiApi) return;
 
-                this.jitsiApi.addEventListener('videoConferenceJoined', () => {
+                this.jitsiApi.addEventListener('videoConferenceJoined', async () => {
+                    const registered = await this.registerJoinAttempt(true);
+                    if (!registered) return;
+
+                    this.hasJoinedMeeting = true;
                     this.setConnectionStatus(true);
+                    this.updateConnectionStatus('Connected');
+                    this.startTimer();
                     this.updateSelfSpeakingIndicator(false);
                     this.addSystemMessage('Jitsi video consultation is ready.');
                 });
@@ -1010,14 +979,6 @@
                         this.addSystemMessage(data.message || 'Doctor disconnected. Please wait for the doctor to rejoin.');
                     } else if (!data.doctor_left) {
                         this.hideDoctorDisconnectedOverlay();
-                    }
-
-                    const remoteJoined = this.userRole === 'doctor' ? data.patient_joined : data.doctor_joined;
-                    this.setRemoteUserConnected(Boolean(remoteJoined));
-                    if (data.consultation_status === 'in_progress') {
-                        this.updateConnectionStatus('In progress');
-                    } else if (remoteJoined) {
-                        this.updateConnectionStatus('Waiting');
                     }
                 } catch (error) {
                     console.warn('Unable to refresh participant status:', error);
@@ -1114,6 +1075,11 @@
             }
             
             startTimer() {
+                if (this.timerInterval) {
+                    clearInterval(this.timerInterval);
+                    this.timerInterval = null;
+                }
+                
                 this.startTime = Date.now();
                 this.timerInterval = setInterval(() => {
                     const elapsed = Date.now() - this.startTime;
@@ -1135,117 +1101,14 @@
                 }
             }
             
-            sendMessage() {
-                debugLog('Sending message...');
-                const message = this.chatInput.value.trim();
-                if (message && this.chatMessages) {
-                    debugLog('Message:', message);
-                    this.addChatMessage(this.userName, message, new Date().toISOString());
-                    this.chatInput.value = '';
-                    debugLog('Message sent successfully');
-                } else {
-                    debugLog('No message or chat messages container not found');
-                }
-            }
-            
-            addChatMessage(sender, message, timestamp) {
-                if (!this.chatMessages) return;
-                
-                const messageDiv = document.createElement('div');
-                messageDiv.className = 'chat-message';
-                messageDiv.innerHTML = `
-                    <div class="message-info">
-                        <span class="sender">${sender}:</span>
-                        <span class="timestamp">${new Date(timestamp).toLocaleTimeString()}</span>
-                    </div>
-                    <div class="message-text">${message}</div>
-                `;
-                this.chatMessages.appendChild(messageDiv);
-                this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
-            }
-            
-            showChatPanel() {
-                const chatPanel = document.getElementById('chatPanel');
-                const participantsPanel = document.getElementById('participantsPanel');
-                
-                if (chatPanel) {
-                    chatPanel.classList.add('show');
-                    chatPanel.style.display = 'flex';
-                }
-                
-                if (participantsPanel) {
-                    participantsPanel.classList.remove('show');
-                    participantsPanel.style.display = 'none';
-                }
-                
-                this.addSystemMessage('Chat panel opened');
-            }
-            
-            hideChatPanel() {
-                const chatPanel = document.getElementById('chatPanel');
-                if (chatPanel) {
-                    chatPanel.classList.remove('show');
-                    chatPanel.style.display = 'none';
-                }
-                this.addSystemMessage('Chat panel closed');
-            }
-            
             showParticipantsPanel() {
                 const participantsPanel = document.getElementById('participantsPanel');
-                const chatPanel = document.getElementById('chatPanel');
                 
                 if (participantsPanel) {
                     participantsPanel.classList.add('show');
                     participantsPanel.style.display = 'flex';
                 }
                 
-                if (chatPanel) {
-                    chatPanel.classList.remove('show');
-                    chatPanel.style.display = 'none';
-                }
-            }
-            
-            showChatPanel() {
-                const chatPanel = document.getElementById('chatPanel');
-                const participantsPanel = document.getElementById('participantsPanel');
-                
-                if (chatPanel) {
-                    chatPanel.classList.add('show');
-                    chatPanel.style.display = 'flex';
-                }
-                
-                if (participantsPanel) {
-                    participantsPanel.classList.remove('show');
-                    participantsPanel.style.display = 'none';
-                }
-                
-                this.addSystemMessage('Chat panel opened');
-            }
-            
-            hideChatPanel() {
-                const chatPanel = document.getElementById('chatPanel');
-                if (chatPanel) {
-                    chatPanel.classList.remove('show');
-                    chatPanel.style.display = 'none';
-                }
-                this.addSystemMessage('Chat panel closed');
-            }
-            
-            showParticipantsPanel() {
-                const participantsPanel = document.getElementById('participantsPanel');
-                const chatPanel = document.getElementById('chatPanel');
-                
-                if (participantsPanel) {
-                    participantsPanel.classList.add('show');
-                    participantsPanel.style.display = 'flex';
-                }
-                
-                if (chatPanel) {
-                    chatPanel.classList.remove('show');
-                    chatPanel.style.display = 'none';
-                }
-                
-                this.addSystemMessage('Participants panel opened');
                 this.updateParticipantStatus();
             }
             
@@ -1329,11 +1192,8 @@
             }
             
             addSystemMessage(message) {
-                const messageDiv = document.createElement('div');
-                messageDiv.className = 'system-message';
-                messageDiv.innerHTML = `<strong>System:</strong> ${message}`;
-                this.chatMessages.appendChild(messageDiv);
-                this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
+                // System message logging without chat UI
+                debugLog(`System message: ${message}`);
             }
             
             showEndCallModal() {
@@ -1395,10 +1255,17 @@
 
             async completeConsultation() {
                 if (this.userRole !== 'doctor' && this.userRole !== 'admin') return;
+                
                 try {
-                    await this.saveAllDoctorData();
+                    const result = await this.saveAllDoctorData();
+                    if (!result || !result.success) {
+                        this.addSystemMessage('Failed to save prescription/tasks. Please review and try again.');
+                        return; // DO NOT COMPLETE IF SAVE FAILS
+                    }
                 } catch (error) {
                     console.error('Auto-save before completion failed:', error);
+                    this.addSystemMessage('Failed to save prescription/tasks: ' + error.message);
+                    return; // DO NOT COMPLETE IF SAVE FAILS
                 }
 
                 try {
@@ -1571,57 +1438,70 @@
             loadTaskTemplates(category) {
                 const taskTemplates = document.getElementById('taskTemplates');
                 if (!taskTemplates) return;
-                
-                // Sample task templates based on category
-                const templates = {
-                    all: [
-                        { title: 'Morning Exercise', category: 'physical', description: '30 minutes of light exercise' },
-                        { title: 'Healthy Breakfast', category: 'diet', description: 'Eat a balanced breakfast' },
-                        { title: 'Take Medication', category: 'medical', description: 'Take prescribed medications on time' },
-                        { title: 'Meditation', category: 'mental', description: '15 minutes of mindfulness meditation' },
-                        { title: 'Sleep Schedule', category: 'lifestyle', description: 'Maintain regular sleep hours' }
-                    ],
-                    physical: [
-                        { title: 'Morning Walk', category: 'physical', description: '20 minutes brisk walk' },
-                        { title: 'Stretching', category: 'physical', description: '10 minutes full body stretching' },
-                        { title: 'Yoga', category: 'physical', description: '30 minutes gentle yoga' }
-                    ],
-                    diet: [
-                        { title: 'Drink Water', category: 'diet', description: '8 glasses of water daily' },
-                        { title: 'Fruits & Vegetables', category: 'diet', description: '5 servings of fruits/vegetables' },
-                        { title: 'Limit Sugar', category: 'diet', description: 'Avoid sugary drinks and snacks' }
-                    ],
-                    medical: [
-                        { title: 'Blood Pressure Check', category: 'medical', description: 'Check blood pressure twice daily' },
-                        { title: 'Temperature Check', category: 'medical', description: 'Monitor body temperature' },
-                        { title: 'Symptom Log', category: 'medical', description: 'Log any new symptoms' }
-                    ],
-                    mental: [
-                        { title: 'Journaling', category: 'mental', description: 'Write thoughts for 10 minutes' },
-                        { title: 'Deep Breathing', category: 'mental', description: '5 minutes deep breathing exercises' },
-                        { title: 'Gratitude Practice', category: 'mental', description: 'List 3 things you\'re grateful for' }
-                    ],
-                    lifestyle: [
-                        { title: 'Digital Detox', category: 'lifestyle', description: '1 hour screen-free time' },
-                        { title: 'Social Connection', category: 'lifestyle', description: 'Connect with friends/family' },
-                        { title: 'Hobby Time', category: 'lifestyle', description: '30 minutes of enjoyable activity' }
-                    ]
-                };
-                
-                const selectedTemplates = templates[category] || templates.all;
-                
-                taskTemplates.innerHTML = selectedTemplates.map((task, index) => `
-                    <div class="task-template-item" data-task="${encodeURIComponent(JSON.stringify(task))}">
-                        <div class="task-template-content">
-                            <h6>${task.title}</h6>
-                            <p>${task.description}</p>
-                            <span class="task-category-badge">${task.category}</span>
-                        </div>
-                        <button onclick="addTaskFromTemplate(${index})" class="btn-add-task-small">
-                            <i class="fas fa-plus"></i>
-                        </button>
-                    </div>
-                `).join('');
+
+                // Load task templates from shared API only once and cache them
+                if (!window._cachedTaskTemplates) {
+                    fetch('/api/health-task-templates/')
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success && data.templates) {
+                                window._cachedTaskTemplates = data.templates;
+                                this.renderTaskTemplates(category);
+                            } else {
+                                taskTemplates.innerHTML = '<p class="error">No task templates found.</p>';
+                            }
+                        })
+                        .catch(error => {
+                            console.error('Error loading task templates:', error);
+                            taskTemplates.innerHTML = '<p class="error">Failed to load task templates. Please refresh the page.</p>';
+                        });
+                } else {
+                    this.renderTaskTemplates(category);
+                }
+            }
+
+            renderTaskTemplates(category) {
+                const taskTemplates = document.getElementById('taskTemplates');
+                if (!taskTemplates || !window._cachedTaskTemplates) return;
+
+                taskTemplates.innerHTML = '';
+                const templates = window._cachedTaskTemplates;
+
+                if (templates.length > 0) {
+                    // Filter locally by category
+                    const filteredTemplates = category === 'all' 
+                        ? templates 
+                        : templates.filter(t => t.category === category);
+                        
+                    if (filteredTemplates.length === 0) {
+                        taskTemplates.innerHTML = '<p class="error">No tasks found for this category.</p>';
+                        return;
+                    }
+
+                    // Render filtered templates
+                    taskTemplates.innerHTML = filteredTemplates.map((task, index) => {
+                        const taskData = encodeURIComponent(JSON.stringify({
+                            id: task.id,
+                            title: task.title,
+                            description: task.description,
+                            category: task.category,
+                            default_duration_days: task.default_duration || task.default_duration_days || 7
+                        }));
+                        
+                        return `
+                            <div class="task-template-item" data-task="${taskData}">
+                                <div class="task-template-content">
+                                    <h6>${task.title}</h6>
+                                    <p>${task.description}</p>
+                                    <span class="task-category-badge">${task.category}</span>
+                                </div>
+                                <button onclick="addTaskFromTemplate(this)" class="btn-add-task-small">
+                                    <i class="fas fa-plus"></i>
+                                </button>
+                            </div>
+                        `;
+                    }).join('');
+                }
             }
             
             async saveAllDoctorData() {
@@ -1680,7 +1560,7 @@
                         console.error('HTTP Error:', response.status, errorText);
                         this.showNotification(`Server error: ${response.status}`, 'error');
                         this.addSystemMessage(`Server error: ${response.status}`);
-                        return;
+                        return { success: false, error: errorText };
                     }
                     
                     const result = await response.json();
@@ -1712,7 +1592,7 @@
                     console.error('Error saving consultation data:', error);
                     this.showNotification('Failed to save data: ' + error.message, 'error');
                     this.addSystemMessage('Failed to save data: ' + error.message);
-                    throw error;
+                    return { success: false, error: error.message };
                 }
             }
             
@@ -1831,6 +1711,21 @@
         }
         
         // Global functions for prescription and task management
+        function normalizeTaskTitle(title) {
+            return (title || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        }
+
+        function isTaskAlreadySelected(title) {
+            const target = normalizeTaskTitle(title);
+            const selectedItems = document.querySelectorAll('#selectedTasksList .selected-task-item h6');
+            for (let i = 0; i < selectedItems.length; i++) {
+                if (normalizeTaskTitle(selectedItems[i].textContent) === target) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         function addMedication() {
             debugLog('Adding medication...');
             const medicationsList = document.getElementById('medicationsList');
@@ -1875,6 +1770,8 @@
             const selectedTaskItems = document.querySelectorAll('#selectedTasksList .selected-task-item');
 
             debugLog('Found selected task items:', selectedTaskItems.length);
+            
+            const seenTitles = new Set();
 
             selectedTaskItems.forEach((item, index) => {
                 const title = item.querySelector('h6')?.textContent?.trim();
@@ -1887,6 +1784,10 @@
                 debugLog(`Task ${index}:`, { title, description, category, durationDays, priority });
 
                 if (title && description) {
+                    const normalizedKey = normalizeTaskTitle(title);
+                    if (seenTitles.has(normalizedKey)) return;
+                    seenTitles.add(normalizedKey);
+                    
                     tasks.push({
                         title,
                         description,
@@ -1909,16 +1810,21 @@
             }
         }
         
-        function addTaskFromTemplate(index) {
-            debugLog('Adding task from template index:', index);
-            
-            const taskTemplates = document.getElementById('taskTemplates');
-            const templateItems = taskTemplates.querySelectorAll('.task-template-item');
-            const templateItem = templateItems[index];
+        function addTaskFromTemplate(button) {
+            const templateItem = button.closest('.task-template-item');
             
             if (templateItem) {
                 const taskData = JSON.parse(decodeURIComponent(templateItem.dataset.task));
                 debugLog('Template task data:', taskData);
+                
+                if (isTaskAlreadySelected(taskData.title)) {
+                    if (window.consultationRoom && typeof window.consultationRoom.showNotification === 'function') {
+                        window.consultationRoom.showNotification('This task is already selected.', 'warning');
+                    } else if (window.consultationRoom) {
+                        window.consultationRoom.addSystemMessage('This task is already selected.');
+                    }
+                    return;
+                }
                 
                 const selectedTasksList = document.getElementById('selectedTasksList');
                 if (selectedTasksList) {
@@ -1937,7 +1843,7 @@
                             <p>${taskData.description}</p>
                             <div class="task-meta">
                                 <span class="task-category-badge">${taskData.category}</span>
-                                <span class="task-duration">7 days</span>
+                                <span class="task-duration">${taskData.default_duration_days} days</span>
                                 <span class="task-priority medium">medium</span>
                             </div>
                         </div>
@@ -1952,7 +1858,7 @@
                     console.error('Selected tasks list not found');
                 }
             } else {
-                console.error('Template item not found at index:', index);
+                console.error('Template item not found');
             }
         }
         
@@ -2020,27 +1926,9 @@
             
             // Collect tasks data
             const selectedTasks = [];
-            const taskCheckboxes = document.querySelectorAll('input[name="health_tasks"]:checked');
+            const seenTitles = new Set();
             
-            taskCheckboxes.forEach(checkbox => {
-                const label = checkbox.nextElementSibling.textContent.trim();
-                const category = checkbox.getAttribute('data-category') || 'general';
-                
-                selectedTasks.push({
-                    title: label,
-                    description: `Task: ${label}`,
-                    category: category,
-                    icon: 'fas fa-tasks',
-                    source: 'template',
-                    start_date: new Date().toISOString().split('T')[0],
-                    end_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-                    frequency: 'daily',
-                    recurring_days: [],
-                    reminder_times: ['09:00', '14:00', '20:00']
-                });
-            });
-            
-            // Collect custom tasks from selected tasks list
+            // Collect tasks from selected tasks list
             const selectedTaskItems = document.querySelectorAll('#selectedTasksList .selected-task-item');
             
             selectedTaskItems.forEach(taskItem => {
@@ -2049,18 +1937,24 @@
                 const category = taskItem.querySelector('.task-category-badge')?.textContent?.trim() || 'custom';
                 const durationText = taskItem.querySelector('.task-duration')?.textContent?.trim() || '7 days';
                 const priority = taskItem.querySelector('.task-priority')?.textContent?.trim() || 'medium';
+                const source = taskItem.dataset.source || 'custom';
                 
                 // Extract duration number
                 const duration = parseInt(durationText) || 7;
                 
                 if (title && description) {
+                    const normalizedKey = normalizeTaskTitle(title);
+                    if (seenTitles.has(normalizedKey)) return;
+                    seenTitles.add(normalizedKey);
+                    
                     selectedTasks.push({
                         title,
                         description,
                         category,
                         priority,
                         icon: 'fas fa-tasks',
-                        source: 'custom',
+                        source: source,
+                        duration_days: duration,
                         start_date: new Date().toISOString().split('T')[0],
                         end_date: new Date(Date.now() + duration * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
                         frequency: 'daily',
@@ -2146,7 +2040,7 @@
                     taskCheckboxes.forEach(cb => cb.checked = false);
                     
                     // Update selected tasks display
-                    updateSelectedTasksDisplay();
+                    updateSelectedTasksCount();
                 } else {
                     window.consultationRoom.addSystemMessage('Failed to save: ' + (result.message || 'Unknown error'));
                 }
@@ -2163,119 +2057,34 @@
                 }
             });
         }
-        function updateSelectedTasksDisplay() {
-            const selectedCount = document.getElementById('selectedCount');
-            
-            if (selectedCount) {
-                // Count checked checkboxes instead of looking for elements in a list
-                const checkedTasks = document.querySelectorAll('input[name="health_tasks"]:checked');
-                selectedCount.textContent = checkedTasks.length;
-            }
-        }
-        
-        function loadTaskTemplates() {
-            // Load task templates from backend
-            fetch('/api/health-task-templates/')
-                .then(response => response.json())
-                .then(data => {
-                    const taskTemplatesList = document.getElementById('taskTemplates');
-                    if (taskTemplatesList) {
-                        taskTemplatesList.innerHTML = '';
-                        
-                        if (data.success && data.templates && data.templates.length > 0) {
-                            // Use templates from database
-                            data.templates.forEach(template => {
-                                const taskDiv = document.createElement('div');
-                                taskDiv.className = 'task-template';
-                                taskDiv.innerHTML = `
-                                    <div class="task-checkbox">
-                                        <input type="checkbox" name="health_tasks" value="${template.id}" data-category="${template.category}" onchange="updateSelectedTasksDisplay()">
-                                        <label>${template.title}</label>
-                                    </div>
-                                    <div class="task-details">
-                                        <small>${template.description}</small>
-                                    </div>
-                                `;
-                                taskTemplatesList.appendChild(taskDiv);
-                            });
-                        } else {
-                            // Use default templates
-                            const defaultTemplates = [
-                                { id: 1, title: 'Morning Exercise (30 minutes)', category: 'physical', description: 'Start your day with physical activity' },
-                                { id: 2, title: 'Healthy Breakfast', category: 'diet', description: 'Eat a nutritious breakfast' },
-                                { id: 3, title: 'Take Morning Medication', category: 'medical', description: 'Take prescribed medications' },
-                                { id: 4, title: 'Meditation Practice (15 minutes)', category: 'mental', description: 'Practice mindfulness meditation' },
-                                { id: 5, title: 'Drink 8 Glasses of Water', category: 'diet', description: 'Stay hydrated throughout the day' },
-                                { id: 6, title: 'Evening Walk (20 minutes)', category: 'physical', description: 'Take a relaxing evening walk' },
-                                { id: 7, title: 'Sleep by 10 PM', category: 'lifestyle', description: 'Maintain consistent sleep schedule' },
-                                { id: 8, title: 'Eat Vegetables with Every Meal', category: 'diet', description: 'Include vegetables in all meals' }
-                            ];
-                            
-                            defaultTemplates.forEach(template => {
-                                const taskDiv = document.createElement('div');
-                                taskDiv.className = 'task-template';
-                                taskDiv.innerHTML = `
-                                    <div class="task-checkbox">
-                                        <input type="checkbox" name="health_tasks" value="${template.id}" data-category="${template.category}" onchange="updateSelectedTasksDisplay()">
-                                        <label>${template.title}</label>
-                                    </div>
-                                    <div class="task-details">
-                                        <small>${template.description}</small>
-                                    </div>
-                                `;
-                                taskTemplatesList.appendChild(taskDiv);
-                            });
-                        }
-                    }
-                })
-                .catch(error => {
-                    console.error('Error loading task templates:', error);
-                    // Add default templates on error
-                    const taskTemplatesList = document.getElementById('taskTemplates');
-                    if (taskTemplatesList) {
-                        taskTemplatesList.innerHTML = '<p class="error">Failed to load task templates. Please refresh the page.</p>';
-                    }
-                });
-        }
-        
-        function filterTasks(category) {
-            const allTasks = document.querySelectorAll('.task-template');
-            const categoryBtns = document.querySelectorAll('.category-btn');
-            
-            // Update active button
-            categoryBtns.forEach(btn => {
-                btn.classList.remove('active');
-                if (btn.getAttribute('data-category') === category) {
-                    btn.classList.add('active');
-                }
-            });
-            
-            // Filter tasks
-            allTasks.forEach(task => {
-                const taskCategory = task.querySelector('input').getAttribute('data-category');
-                if (category === 'all' || taskCategory === category) {
-                    task.style.display = 'block';
-                } else {
-                    task.style.display = 'none';
-                }
-            });
-        }
-        
         function addCustomTask() {
             const titleInput = document.getElementById('customTaskTitle');
             const categoryInput = document.getElementById('customTaskCategory');
             const descriptionInput = document.getElementById('customTaskDescription');
             const durationInput = document.getElementById('customTaskDuration');
             const priorityInput = document.getElementById('customTaskPriority');
-            const title = titleInput?.value?.trim() || '';
-            const category = categoryInput?.value || 'mental';
-            const description = descriptionInput?.value?.trim() || '';
-            const duration = durationInput?.value || '7';
-            const priority = priorityInput?.value || 'medium';
+
+            if (!titleInput || !categoryInput || !descriptionInput || !durationInput || !priorityInput) {
+                console.error('Custom task form elements were not found.');
+                return;
+            }
+
+            const title = titleInput.value.trim();
+            const category = categoryInput.value || 'mental';
+            const description = descriptionInput.value.trim();
+            const duration = durationInput.value || '7';
+            const priority = priorityInput.value || 'medium';
             
             if (!title || !description) {
                 if (window.consultationRoom) {
                     window.consultationRoom.addSystemMessage('Please enter a task title and description');
+                }
+                return;
+            }
+            
+            if (isTaskAlreadySelected(title)) {
+                if (window.consultationRoom) {
+                    window.consultationRoom.addSystemMessage('This task is already selected.');
                 }
                 return;
             }
@@ -2314,30 +2123,68 @@
                 syncDailyTasksJson();
                 
                 if (window.consultationRoom) {
-                    window.consultationRoom.addSystemMessage('Custom task added successfully!');
+                    if (typeof window.consultationRoom.showNotification === 'function') {
+                        window.consultationRoom.showNotification('Custom task added to the selected list. Click Save All to assign it to the patient.', 'success');
+                    } else {
+                        window.consultationRoom.addSystemMessage('Custom task added to the selected list. Click Save All to assign it to the patient.');
+                    }
                 }
             }
         }
         
         // Initialize task templates when DOM is loaded
         document.addEventListener('DOMContentLoaded', () => {
-            if (document.getElementById('saveAllData')) {
-                return;
-            }
-
-            loadTaskTemplates();
+            // Note: The main consultation task templates loader
+            // is initialized in the ConsultationRoom class.
             
-            // Add event listeners for category buttons
-            const categoryBtns = document.querySelectorAll('.category-btn');
-            categoryBtns.forEach(btn => {
-                btn.addEventListener('click', function() {
-                    const category = this.getAttribute('data-category');
-                    filterTasks(category);
-                });
-            });
+            // Preload saved tasks for this consultation
+            try {
+                const activeConsultationTasks = JSON.parse(document.getElementById('activeConsultationTasksData')?.textContent || '[]');
+                
+                if (activeConsultationTasks.length > 0) {
+                    const selectedTasksList = document.getElementById('selectedTasksList');
+                    if (selectedTasksList) {
+                        const noTasksMessage = selectedTasksList.querySelector('.no-tasks-message');
+                        if (noTasksMessage) {
+                            noTasksMessage.remove();
+                        }
+                        
+                        const seenTitles = new Set();
+                        
+                        activeConsultationTasks.forEach(task => {
+                            if (!task.title) return;
+                            const normalizedTitle = normalizeTaskTitle(task.title);
+                            if (seenTitles.has(normalizedTitle)) return;
+                            seenTitles.add(normalizedTitle);
+                            
+                            const taskItem = document.createElement('div');
+                            taskItem.className = 'selected-task-item';
+                            taskItem.dataset.source = task.source || 'custom';
+                            taskItem.innerHTML = `
+                                <div class="task-info">
+                                    <h6>${task.title}</h6>
+                                    <p>${task.description}</p>
+                                    <div class="task-meta">
+                                        <span class="task-category-badge">${task.category}</span>
+                                        <span class="task-duration">${task.duration_days} days</span>
+                                        <span class="task-priority ${task.priority}">${task.priority}</span>
+                                    </div>
+                                </div>
+                                <button onclick="removeSelectedTask(this)" class="btn-remove">&times;</button>
+                            `;
+                            selectedTasksList.appendChild(taskItem);
+                        });
+                        
+                        updateSelectedTasksCount();
+                        syncDailyTasksJson();
+                    }
+                }
+            } catch (e) {
+                console.error("Error preloading active consultation tasks", e);
+            }
             
             // Initialize selected tasks display
-            updateSelectedTasksDisplay();
+            updateSelectedTasksCount();
             
             // Add tab switching functionality
             const tabBtns = document.querySelectorAll('.tab-btn');

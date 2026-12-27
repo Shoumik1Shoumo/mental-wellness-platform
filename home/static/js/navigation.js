@@ -35,6 +35,10 @@ document.addEventListener('DOMContentLoaded', function() {
             return true;
         }
         
+        if ((cleanPath === '/blogs' || cleanPath.startsWith('/blog/')) && cleanHref === '/blogs') {
+            return true;
+        }
+        
         if (cleanPath.includes('/login') && cleanHref.includes('/login')) {
             return true;
         }

@@ -169,6 +169,32 @@ svg {
     }
 
     .hero,
+    .search-filter-container {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 16px !important;
+    }
+
+    .filters-wrapper {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 12px !important;
+        width: 100% !important;
+    }
+
+    .filter-dropdown-wrapper {
+        width: 100% !important;
+    }
+
+    .dropdown-toggle {
+        width: 100% !important;
+        justify-content: space-between !important;
+    }
+
+    .dropdown-menu {
+        width: 100% !important;
+    }
+
     .hero-section,
     .page-hero,
     .dashboard-hero,

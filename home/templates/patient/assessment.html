@@ -41,13 +41,6 @@
         <div class="assessment-header">
             <div class="assessment-header-top">
                 <h1>{% if assessment_lang == 'bn' %}মানসিক স্বাস্থ্য মূল্যায়ন{% else %}Mental Health Assessment{% endif %}</h1>
-                <div class="assessment-language-switcher" role="navigation" aria-label="Assessment language switcher">
-                    <span>{% if assessment_lang == 'bn' %}ভাষা{% else %}Language{% endif %}</span>
-                    <div class="language-tabs">
-                        <a href="?lang=en" class="{% if assessment_lang != 'bn' %}active{% endif %}" aria-label="Switch assessment to English">English</a>
-                        <a href="?lang=bn" class="{% if assessment_lang == 'bn' %}active{% endif %}" aria-label="Switch assessment to Bangla">বাংলা</a>
-                    </div>
-                </div>
             </div>
             <p>{% if assessment_lang == 'bn' %}মানসিক সুস্থতা ভালোভাবে বুঝতে অনুগ্রহ করে এই প্রশ্নগুলোর উত্তর সততার সাথে দিন।{% else %}Please answer these questions honestly to help us understand your mental wellness better.{% endif %}</p>
         </div>
@@ -62,7 +55,7 @@
             </div>
         {% endif %}
 
-        <form method="post" id="assessment-form">
+        <form method="post" autocomplete="off" id="assessment-form">
             {% csrf_token %}
             <input type="hidden" name="assessment_lang" value="{{ assessment_lang }}">
 
@@ -74,18 +67,16 @@
                 </div>
             {% else %}
                 {% for question in questions %}
-                    <div class="question-card fade-in core-question" data-core-index="{{ forloop.counter0 }}" data-weight="{{ question.weight_value }}">
+                    <div class="question-card fade-in {% if question.track_number <= 10 %}core-question{% else %}additional-question{% endif %}" {% if question.track_number <= 10 %}data-core-index="{{ forloop.counter0 }}" data-weight="{{ question.weight_value }}"{% endif %}>
                         <div class="question-text">
                             <strong>{{ forloop.counter }}.</strong> {{ question.localized_question_text }}
-                            <span class="question-meta">
-                                {% if assessment_lang == 'bn' %}(বিভাগ: {{ question.category }}, ওজন: {{ question.weight_value }}){% else %}(Category: {{ question.category }}, Weight: {{ question.weight_value }}){% endif %}
-                            </span>
+
                         </div>
 
                         <div class="answer-options">
                             {% for option in question.localized_option_choices %}
                                 <div class="answer-option">
-                                    <input type="radio" id="question_{{ question.id }}_{{ option.option_order }}" name="question_{{ question.id }}" value="{{ option.score }}"{% if forloop.first %} required{% endif %}>
+                                    <input type="radio" id="question_{{ question.id }}_{{ option.option_order }}" name="question_{{ question.id }}" value="{{ option.score }}" required>
                                     <label for="question_{{ question.id }}_{{ option.option_order }}">{{ option.option_text }}</label>
                                 </div>
                             {% endfor %}
@@ -225,7 +216,9 @@
         document.querySelectorAll('#assessment-form input[type="radio"]').forEach(input => {
             input.addEventListener('change', function() {
                 const questionCard = this.closest('.question-card');
+                let wasAnswered = false;
                 if (questionCard) {
+                    wasAnswered = questionCard.classList.contains('answered');
                     questionCard.classList.add('answered');
                     const allOptions = questionCard.querySelectorAll('.answer-option');
                     allOptions.forEach(option => option.classList.remove('selected'));
@@ -236,7 +229,51 @@
                 }
                 updateDynamicQuestions();
                 saveAssessmentAnswers();
+                
+                if (questionCard && questionCard.classList.contains('core-question') && !wasAnswered) {
+                    // Smoothly scroll to next core question
+                    const allCoreQuestions = Array.from(document.querySelectorAll('.core-question'));
+                    const currentIndex = allCoreQuestions.indexOf(questionCard);
+                    if (currentIndex !== -1 && currentIndex + 1 < allCoreQuestions.length) {
+                        const nextQuestion = allCoreQuestions[currentIndex + 1];
+                        requestAnimationFrame(() => {
+                            const navbar = document.querySelector('.navbar');
+                            const navbarHeight = navbar ? navbar.offsetHeight : 0;
+                            const offset = 24;
+                            const targetPosition = nextQuestion.getBoundingClientRect().top + window.scrollY - navbarHeight - offset;
+                            
+                            const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                            window.scrollTo({
+                                top: targetPosition,
+                                behavior: prefersReducedMotion ? 'auto' : 'smooth'
+                            });
+                        });
+                    }
+                }
             });
+        });
+
+        document.getElementById('assessment-form').addEventListener('submit', function(e) {
+            const requiredQuestions = document.querySelectorAll('.core-question');
+            for (let i = 0; i < requiredQuestions.length; i++) {
+                const q = requiredQuestions[i];
+                if (!q.querySelector('input[type="radio"]:checked')) {
+                    e.preventDefault();
+                    requestAnimationFrame(() => {
+                        const navbar = document.querySelector('.navbar');
+                        const navbarHeight = navbar ? navbar.offsetHeight : 0;
+                        const offset = 24;
+                        const targetPosition = q.getBoundingClientRect().top + window.scrollY - navbarHeight - offset;
+                        
+                        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                        window.scrollTo({
+                            top: targetPosition,
+                            behavior: prefersReducedMotion ? 'auto' : 'smooth'
+                        });
+                    });
+                    break;
+                }
+            }
         });
 
         document.addEventListener('DOMContentLoaded', function() {
@@ -259,5 +296,22 @@
             }
         }
     </script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    // Always start a retake as a fresh assessment.
+    // Previous attempts remain stored in the database history.
+    document.querySelectorAll('input[type="radio"]').forEach(function(input){
+        input.checked = false;
+    });
+    document.querySelectorAll('.selected, .active, .chosen').forEach(function(el){
+        el.classList.remove('selected','active','chosen');
+    });
+    try {
+        sessionStorage.removeItem('assessment_answers_v1');
+        localStorage.removeItem('assessment_answers_v1');
+    } catch(e) {}
+});
+</script>
 </body>
 </html>

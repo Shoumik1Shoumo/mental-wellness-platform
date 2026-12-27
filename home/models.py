@@ -293,6 +293,19 @@ class Doctor(models.Model):
     success_rate = models.FloatField(default=0.0, help_text="Treatment success rate percentage")
     created_at = models.DateTimeField(auto_now_add=True)
     
+    def save(self, *args, **kwargs):
+        # Normalize the name when saving
+        raw_name = self.name.strip() if self.name else self.user.get_full_name().strip()
+        
+        # Remove any existing "Dr." prefix (case-insensitive) and normalize
+        import re
+        clean_name = re.sub(r'^(?i:dr\.?\s*)', '', raw_name).strip()
+        
+        if clean_name:
+            self.name = f"Dr. {clean_name}"
+            
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.name or f"Dr. {self.user.get_full_name()} - {self.specialty}"
 
@@ -414,8 +427,8 @@ class AssessmentQuestion(models.Model):
         if self.is_core:
             if self.core_order is None and self.track_number:
                 self.core_order = self.track_number
-            if self.core_order not in range(1, 8):
-                raise ValidationError({'core_order': 'Core assessment question order must be between 1 and 7.'})
+            if self.core_order not in range(1, 11):
+                raise ValidationError({'core_order': 'Core assessment question order must be between 1 and 10.'})
             duplicate_core = AssessmentQuestion.objects.filter(
                 is_core=True,
                 core_order=self.core_order,
@@ -673,6 +686,7 @@ class Payment(models.Model):
     wallet_number_masked = models.CharField(max_length=20, blank=True)
     card_last4 = models.CharField(max_length=4, blank=True)
     otp_code = models.CharField(max_length=6, blank=True)
+    otp_email = models.EmailField(blank=True, null=True, help_text="Email used for OTP verification and receipt")
     otp_verified_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -892,9 +906,7 @@ class BlogPost(models.Model):
     """Blog posts written by doctors for patients and visitors"""
     STATUS_CHOICES = [
         ('draft', 'Draft'),
-        ('pending', 'Pending Approval'),
         ('published', 'Published'),
-        ('rejected', 'Rejected'),
     ]
     
     CATEGORY_CHOICES = [
@@ -927,6 +939,7 @@ class BlogPost(models.Model):
     
     # Publishing
     is_featured = models.BooleanField(default=False, help_text="Featured articles appear on homepage")
+    is_hidden = models.BooleanField(default=False, help_text="Hide from patient views without deleting or unpublishing")
     published_at = models.DateTimeField(null=True, blank=True)
     
     # Timestamps
@@ -939,7 +952,7 @@ class BlogPost(models.Model):
         verbose_name_plural = 'Blog Posts'
     
     def __str__(self):
-        return f"{self.title} by Dr. {self.author.user.get_full_name()}"
+        return f"{self.title} by {self.author.name}"
     
     def save(self, *args, **kwargs):
         if not self.slug:
